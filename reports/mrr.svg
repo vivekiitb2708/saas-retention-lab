@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="440" viewBox="0 0 960 440">
+<rect width="960" height="440" fill="#f8fafc"/>
+<g font-family="Arial" fill="#0f172a"><text x="40" y="38" font-size="24">Monthly recurring revenue — synthetic SaaS</text>
+<text x="40" y="65" font-size="14">2025 · USD · generated data, not actual business results</text>
+<rect x="65" y="331.9" width="45" height="23.1" rx="4" fill="#2563eb"/>
+<text x="87" y="321.9" text-anchor="middle" font-size="11">4,724</text>
+<text x="87" y="380" text-anchor="middle" font-size="12">01</text>
+<rect x="137" y="300.9" width="45" height="54.1" rx="4" fill="#2563eb"/>
+<text x="159" y="290.9" text-anchor="middle" font-size="11">11,054</text>
+<text x="159" y="380" text-anchor="middle" font-size="12">02</text>
+<rect x="209" y="279.0" width="45" height="76.0" rx="4" fill="#2563eb"/>
+<text x="231" y="269.0" text-anchor="middle" font-size="11">15,550</text>
+<text x="231" y="380" text-anchor="middle" font-size="12">03</text>
+<rect x="281" y="254.2" width="45" height="100.8" rx="4" fill="#2563eb"/>
+<text x="303" y="244.2" text-anchor="middle" font-size="11">20,607</text>
+<text x="303" y="380" text-anchor="middle" font-size="12">04</text>
+<rect x="353" y="234.3" width="45" height="120.7" rx="4" fill="#2563eb"/>
+<text x="375" y="224.3" text-anchor="middle" font-size="11">24,687</text>
+<text x="375" y="380" text-anchor="middle" font-size="12">05</text>
+<rect x="425" y="212.3" width="45" height="142.7" rx="4" fill="#2563eb"/>
+<text x="447" y="202.3" text-anchor="middle" font-size="11">29,192</text>
+<text x="447" y="380" text-anchor="middle" font-size="12">06</text>
+<rect x="497" y="189.1" width="45" height="165.9" rx="4" fill="#2563eb"/>
+<text x="519" y="179.1" text-anchor="middle" font-size="11">33,921</text>
+<text x="519" y="380" text-anchor="middle" font-size="12">07</text>
+<rect x="569" y="166.3" width="45" height="188.7" rx="4" fill="#2563eb"/>
+<text x="591" y="156.3" text-anchor="middle" font-size="11">38,599</text>
+<text x="591" y="380" text-anchor="middle" font-size="12">08</text>
+<rect x="641" y="149.2" width="45" height="205.8" rx="4" fill="#2563eb"/>
+<text x="663" y="139.2" text-anchor="middle" font-size="11">42,092</text>
+<text x="663" y="380" text-anchor="middle" font-size="12">09</text>
+<rect x="713" y="126.9" width="45" height="228.1" rx="4" fill="#2563eb"/>
+<text x="735" y="116.9" text-anchor="middle" font-size="11">46,647</text>
+<text x="735" y="380" text-anchor="middle" font-size="12">10</text>
+<rect x="785" y="109.7" width="45" height="245.3" rx="4" fill="#2563eb"/>
+<text x="807" y="99.7" text-anchor="middle" font-size="11">50,156</text>
+<text x="807" y="380" text-anchor="middle" font-size="12">11</text>
+<rect x="857" y="95.0" width="45" height="260.0" rx="4" fill="#2563eb"/>
+<text x="879" y="85.0" text-anchor="middle" font-size="11">53,172</text>
+<text x="879" y="380" text-anchor="middle" font-size="12">12</text>
+<text x="450" y="415" font-size="13">Month</text></g></svg>

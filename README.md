@@ -1,1 +1,63 @@
-# saas-retention-lab.
+# SaaS Retention Lab
+
+A small, reproducible SQL + Python portfolio learning project exploring monthly recurring revenue and customer retention.
+
+**All data is synthetic.** This is an AI-assisted starter implementation, not client work. The code and synthetic dataset were generated for this learning project. Project themes are common analytics exercises. Review, run and extend this work before presenting it as evidence of your skills.
+
+![Monthly recurring revenue](reports/mrr.svg)
+
+## Run in two steps
+
+1. Install Python 3.10 or later, extract this folder and open a terminal inside it.
+2. Run `python main.py` (or `python3 main.py` on systems that use that command).
+
+No third-party packages, accounts or API keys are needed. The script writes `saas.db`, `reports/metrics.json`, `reports/RESULTS.md` and `reports/mrr.svg`. It overwrites these generated files on rerun. Run `python -m unittest -v` to check known edge cases.
+
+## Business question
+
+How do new subscriptions, churn and plan changes contribute to MRR, and how does customer retention vary by signup cohort?
+
+## Files
+
+- `main.py`: seeded data generation, SQL execution, validation and report generation.
+- `sql/monthly_metrics.sql`: LAG window function and CTEs for revenue movements.
+- `sql/cohort_retention.sql`: retention by signup month and elapsed month.
+- `test_metrics.py`: small hand-calculated fixture to check definitions.
+- `reports/RESULTS.md`: actual results from the included synthetic experiment.
+- `LEARNING_GUIDE.md`: exercises and interview questions.
+
+## Definitions
+
+- MRR: sum of positive monthly subscription prices at month end, in USD; stored as integer cents.
+- Active customers: customers with positive month-end MRR.
+- ARPU: month-end MRR / active customers.
+- Customer churn: customers active last month and inactive this month / customers active last month.
+- New MRR: transition from zero to positive MRR. The generator has no reactivation; with real data, split new customers from reactivations.
+- Expansion/contraction: positive/negative price change among customers active in both months.
+- Cohort retention: active customers from a signup cohort / initial size of that cohort.
+
+Month 0 has no opening customers; its churn rate is undefined, not 0%. Cohort age 0 is signup month. Future cohort ages are absent, not zero. January–December 2025 is an illustrative observation window.
+
+## Reconciliation
+
+Closing MRR = opening MRR + new MRR + expansion MRR − contraction MRR − churned MRR.
+
+The script checks this identity monthly and independently verifies direct revenue totals. The fixture tests known movements and cohort retention. These checks validate arithmetic, not realism or business impact.
+
+## Assumptions and limits
+
+1,200 fictional customers sign up uniformly across 12 months. Prices are $19/$49/$99. Simulated monthly churn probabilities are 3.5% organic, 7.5% paid, 2.5% referral. These assumptions deliberately create differences; do not describe channel effects as independent empirical discoveries. Plan changes are random. There are no refunds, annual contracts, taxes, failed payments, reactivations or real customers.
+
+## Your contribution before publishing
+
+Run the project, explain the metrics, add at least one substantive extension from LEARNING_GUIDE.md, and document your changes in a `MY_CONTRIBUTION.md` file. Describe the parts you can explain and maintain. Keep AI assistance disclosed here; do not claim unaided authorship or production impact.
+
+Suggested resume wording **after you complete the work**:
+
+> Analyzed 14,400 synthetic customer-month records using SQL CTEs and window functions to reconcile MRR movements and measure cohort retention; validated revenue calculations with automated checks.
+
+Add your own extension and measured findings to that wording. Do not claim actual revenue growth or churn reduction from this simulation.
+
+## Repository
+
+https://github.com/vivekiitb2708/saas-retention-lab.
