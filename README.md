@@ -65,3 +65,20 @@ https://github.com/vivekiitb2708/saas-retention-lab.
 - [Financial Fraud Detection Lab](https://github.com/vivekiitb2708/financial-fraud-detection): Python model comparison, chronological evaluation, charts and optional local Streamlit demo.
 
 Both use clearly labelled synthetic data and include runnable code, reports, tests and learning guides. These are AI-assisted learning implementations, not evidence of real client outcomes.
+
+
+## Interactive frontend
+
+A responsive white-and-black dashboard is available in `frontend/`. It includes month selection, MRR/customer charts, monthly revenue reconciliation, cohort filtering, and CSV export. It uses the generated synthetic data snapshot; it does not connect to live customer accounts.
+
+Run from the repository root:
+
+```sh
+python -m http.server 8000 --directory frontend
+```
+
+Open http://localhost:8000. No frontend dependencies or build step are required.
+
+To refresh the dashboard after running `python main.py`, copy `reports/metrics.json` to `frontend/metrics.json` (for example, `python -c "import shutil; shutil.copyfile('reports/metrics.json', 'frontend/metrics.json')"`).
+
+For static hosting, use `frontend` as the publish/output directory with no build command.
