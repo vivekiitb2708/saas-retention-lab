@@ -64,7 +64,7 @@ https://github.com/vivekiitb2708/saas-retention-lab.
 
 ## Additional portfolio learning projects
 
-- [Retail Customer Analytics](projects/retail-customer-analytics/): SQL revenue analysis, refunds, repeat purchasing and product concentration.
-- [Financial Fraud Detection Lab](projects/financial-fraud-detection/): Python model comparison, chronological evaluation, charts and optional local Streamlit demo.
+- [Retail Customer Analytics](https://github.com/vivekiitb2708/retail-customer-analytics): SQL revenue analysis, refunds, repeat purchasing and product concentration.
+- [Financial Fraud Detection Lab](https://github.com/vivekiitb2708/financial-fraud-detection): Python model comparison, chronological evaluation, charts and optional local Streamlit demo.
 
 Both use clearly labelled synthetic data and include runnable code, reports, tests and learning guides. These are AI-assisted learning implementations, not evidence of real client outcomes.
