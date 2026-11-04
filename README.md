@@ -4,6 +4,12 @@ A small, reproducible SQL + Python portfolio learning project exploring monthly 
 
 **All data is synthetic.** This is an AI-assisted starter implementation, not client work. The code and synthetic dataset were generated for this learning project. Project themes are common analytics exercises. Review, run and extend this work before presenting it as evidence of your skills.
 
+## Case study
+
+**890 eligible customers.** Three-month retention was 93.1% for referral, 86.9% for organic and 79.6% for paid acquisition in the simulation. Each channel is compared at the same follow-up age.
+
+[Read the analysis and limitations](reports/CASE_STUDY.md). Reproduce with `python case_study.py`.
+
 ![Monthly recurring revenue](reports/mrr.svg)
 
 ## Run in two steps
@@ -48,15 +54,6 @@ The script checks this identity monthly and independently verifies direct revenu
 
 1,200 fictional customers sign up uniformly across 12 months. Prices are $19/$49/$99. Simulated monthly churn probabilities are 3.5% organic, 7.5% paid, 2.5% referral. These assumptions deliberately create differences; do not describe channel effects as independent empirical discoveries. Plan changes are random. There are no refunds, annual contracts, taxes, failed payments, reactivations or real customers.
 
-## Your contribution before publishing
-
-Run the project, explain the metrics, add at least one substantive extension from LEARNING_GUIDE.md, and document your changes in a `MY_CONTRIBUTION.md` file. Describe the parts you can explain and maintain. Keep AI assistance disclosed here; do not claim unaided authorship or production impact.
-
-Suggested resume wording **after you complete the work**:
-
-> Analyzed 14,400 synthetic customer-month records using SQL CTEs and window functions to reconcile MRR movements and measure cohort retention; validated revenue calculations with automated checks.
-
-Add your own extension and measured findings to that wording. Do not claim actual revenue growth or churn reduction from this simulation.
 
 ## Repository
 
