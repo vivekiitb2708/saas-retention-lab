@@ -1,5 +1,7 @@
 # SaaS Retention Lab
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Launch_Retention_Lab-202020?style=for-the-badge)](https://vivekiitb2708.github.io/saas-retention-lab/frontend/)
+
 [![Python Tests](https://github.com/vivekiitb2708/saas-retention-lab/actions/workflows/tests.yml/badge.svg)](https://github.com/vivekiitb2708/saas-retention-lab/actions/workflows/tests.yml)
 
 A small, reproducible SQL + Python portfolio learning project exploring monthly recurring revenue and customer retention.
@@ -59,7 +61,7 @@ The script checks this identity monthly and independently verifies direct revenu
 
 ## Repository
 
-https://github.com/vivekiitb2708/saas-retention-lab.
+https://github.com/vivekiitb2708/saas-retention-lab
 ## Interactive SaaS Analytics Dashboard
 
 ### Revenue & Customer Analytics
@@ -113,3 +115,5 @@ For static hosting, use `frontend` as the publish/output directory with no build
 ## Continuous integration
 
 GitHub Actions is configured to run the unit tests on Windows and Ubuntu using Python 3.12. See the status badge above for the latest run. Synthetic data and tests do not establish production performance.
+
+For GitHub Pages, select main / (root) under Settings → Pages. The frontend is served at `/frontend/` and the root index redirects there. The browser data snapshot is verified against the original report by CI.
