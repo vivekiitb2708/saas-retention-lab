@@ -1,6 +1,6 @@
 # SaaS Retention Lab
 
-[![Python Tests](https://github.com/vivekiitb2708/saas-retention-lab./actions/workflows/tests.yml/badge.svg)](https://github.com/vivekiitb2708/saas-retention-lab./actions/workflows/tests.yml)
+[![Python Tests](https://github.com/vivekiitb2708/saas-retention-lab/actions/workflows/tests.yml/badge.svg)](https://github.com/vivekiitb2708/saas-retention-lab/actions/workflows/tests.yml)
 
 A small, reproducible SQL + Python portfolio learning project exploring monthly recurring revenue and customer retention.
 
