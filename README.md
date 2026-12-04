@@ -60,7 +60,31 @@ The script checks this identity monthly and independently verifies direct revenu
 ## Repository
 
 https://github.com/vivekiitb2708/saas-retention-lab.
+## Interactive SaaS Analytics Dashboard
 
+### Revenue & Customer Analytics
+
+![SaaS Revenue Dashboard](saas-dashboard.png)
+
+Interactive visualization of monthly recurring revenue,
+active customers, churn, ARPU and revenue movements.
+
+### Cohort Retention Analysis
+
+![Customer Cohort Retention](saas-cohort-retention.png)
+
+Customer retention analysis by signup cohort and
+subscription age using reproducible synthetic data.
+
+### Launch the Dashboard
+
+```bash
+python -m http.server 8001 --bind 127.0.0.1 --directory frontend
+```
+
+Open http://localhost:8001 in your browser.
+
+All displayed metrics are based on simulated customer data.
 ## Additional portfolio learning projects
 
 - [Retail Customer Analytics](https://github.com/vivekiitb2708/retail-customer-analytics): SQL revenue analysis, refunds, repeat purchasing and product concentration.
