@@ -1,5 +1,7 @@
 # SaaS Retention Lab
 
+[![Python Tests](https://github.com/vivekiitb2708/saas-retention-lab./actions/workflows/tests.yml/badge.svg)](https://github.com/vivekiitb2708/saas-retention-lab./actions/workflows/tests.yml)
+
 A small, reproducible SQL + Python portfolio learning project exploring monthly recurring revenue and customer retention.
 
 **All data is synthetic.** This is an AI-assisted starter implementation, not client work. The code and synthetic dataset were generated for this learning project. Project themes are common analytics exercises. Review, run and extend this work before presenting it as evidence of your skills.
@@ -82,3 +84,8 @@ Open http://localhost:8000. No frontend dependencies or build step are required.
 To refresh the dashboard after running `python main.py`, copy `reports/metrics.json` to `frontend/metrics.json` (for example, `python -c "import shutil; shutil.copyfile('reports/metrics.json', 'frontend/metrics.json')"`).
 
 For static hosting, use `frontend` as the publish/output directory with no build command.
+
+
+## Continuous integration
+
+GitHub Actions is configured to run the unit tests on Windows and Ubuntu using Python 3.12. See the status badge above for the latest run. Synthetic data and tests do not establish production performance.
