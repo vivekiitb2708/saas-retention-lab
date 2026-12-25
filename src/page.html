@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src '__SCRIPT_HASH__'; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Retention Lab: check a SaaS business's MRR</title>
+<meta name="description" content="Open a Stripe or CSV export and see whether the MRR, churn and payments hold up. Runs in your browser. Nothing is uploaded.">
+<style>__STYLE__</style>
+</head>
+<body>
+<header class="bar-top"><a class="brand" href="#" id="home">Retention Lab</a><nav><a href="https://vivekiitb2708.github.io/saas-retention-lab/frontend/">SQL demo dashboard</a><a href="https://github.com/vivekiitb2708/saas-retention-lab" rel="noopener">Source code</a></nav></header>
+<div class="wrap">
+  <noscript><p class="error">This page does its work in your browser, so it needs JavaScript turned on.</p></noscript>
+  <p class="error" id="error" role="alert"></p>
+  <main id="start">
+    <div class="start">
+      <div>
+        <h1>Check the MRR before you buy the business</h1>
+        <p class="lead">Open the seller's Stripe or CSV export. See whether the revenue they claim is in the file, how fast customers leave, and which payments never arrived.</p>
+        <p class="early" id="early">Early version. Tested on sample data only, not yet on a real company export.</p>
+        <div class="drop" id="drop">
+          <button class="btn" id="open" type="button">Open an export</button>
+          <p>or drop the file here. It stays on this computer.</p>
+          <button class="link" id="example" type="button">See the full report for a made-up company</button>
+        </div>
+      </div>
+      <div class="example" id="hero"></div>
+    </div>
+    <div class="facts">
+      <div><h2>Files it reads</h2><ul><li>Stripe subscriptions export</li><li>Stripe payments export, to check the money arrived</li><li>A table of MRR by customer and month</li><li>Any CSV of subscriptions, after you match the columns</li></ul></div>
+      <div><h2>Nothing is uploaded</h2><p>The page has no server and is told to refuse every network connection. Turn off your Wi-Fi and it still works.</p></div>
+      <div><h2>It says when it can't tell</h2><p>If an export leaves out cancelled customers, churn is withheld instead of shown as zero. If it only has today's prices, net revenue retention is withheld too.</p></div>
+    </div>
+  </main>
+  <main id="mapping" class="map" hidden></main>
+  <div id="work" class="work" hidden>
+    <main class="report" id="report" tabindex="-1"></main>
+    <aside class="panel" id="panel" aria-label="Report controls"></aside>
+  </div>
+</div>
+<input type="file" id="file" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden aria-label="Export file">
+<input type="file" id="project" accept=".json,application/json" hidden aria-label="Saved project">
+<dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+<div id="tip" hidden></div>
+<script type="module">__SCRIPT__</script>
+</body>
+</html>

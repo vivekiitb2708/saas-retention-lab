@@ -1,0 +1,4 @@
+index.html text eol=lf
+src/** text=auto eol=lf
+samples/** text eol=lf
+*.woff2 binary
