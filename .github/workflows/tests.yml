@@ -1,4 +1,4 @@
-name: Python Tests
+name: Tests
 
 on:
   push:
@@ -13,18 +13,45 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Run unit tests
-        run: python -m unittest -v
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Verify dashboard metrics
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Engine and importer tests
+        run: node --test tests/engine.test.mjs tests/parse.test.mjs
+      - name: index.html matches src
+        run: node scripts/build.mjs --check
+      - name: SQL tests and independent cross-check
+        run: python -m unittest -v
+      - name: Verify the SQL demo's metrics
         run: node frontend/test.js
+
+  browsers:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, browser: chromium }
+          - { os: ubuntu-latest, browser: firefox }
+          - { os: macos-latest, browser: webkit }
+          - { os: windows-latest, browser: chromium }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install the browser
+        run: |
+          npm install --no-save playwright@1.63
+          npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Use the page like a person would
+        run: node tests/browser.mjs ${{ matrix.browser }}
