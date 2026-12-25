@@ -3,6 +3,7 @@ import { money, pct, LIMITS } from './engine.js';
 import { dateLabel, isoDay } from './parse.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const EARLY = 'Early version. Tested on sample data only, not yet on a real company export.';
 const STATUS = { fail: ['✕', 'Problem'], warn: ['!', 'Look into this'], note: ['i', 'Good to know'], pass: ['✓', 'Fine'] };
 
 export function namer(r, mask) {
@@ -16,7 +17,7 @@ const linesText = (lines) => `${lines.length > 1 ? 'rows' : 'row'} ${lines.slice
 export function evidence(rows, r, name, cap = 1e9) {
   if (!rows?.length) return '';
   const shown = rows.slice(0, cap);
-  return `<div class="scroll"><table class="ev"><thead><tr><th>Customer</th><th>What the file shows</th><th>Where</th><th class="n">MRR</th></tr></thead><tbody>${shown.map((x) => `<tr><td>${esc(name(x.key, x.label))}</td><td>${esc(x.detail)}</td><td>${esc(linesText(x.lines))}</td><td class="n">${money(x.mrr, r.currency)}</td></tr>`).join('')}</tbody></table></div>${rows.length > cap ? `<p class="quiet">Showing ${cap} of ${rows.length}. The full list is in the exceptions CSV.</p>` : ''}`;
+  return `<div class="scroll"><table class="ev"><thead><tr><th>Customer</th><th>What the file shows</th><th>Where</th><th class="n">MRR</th></tr></thead><tbody>${shown.map((x) => `<tr><td>${esc(name(x.key, x.label))}</td><td>${esc(x.detail)}</td><td>${esc(linesText(x.lines))}</td><td class="n">${x.mrr === null ? '' : money(x.mrr, r.currency)}</td></tr>`).join('')}</tbody></table></div>${rows.length > cap ? `<p class="quiet">Showing ${cap} of ${rows.length}. The full list is in the exceptions CSV.</p>` : ''}`;
 }
 
 export function headline(r) {
@@ -114,19 +115,45 @@ function checksList(r, name, cap) {
 
 function method(r) {
   const s = r.settings, subs = r.mode === 'subscriptions', L = [];
-  L.push(`<li><b>MRR</b> is each customer's price turned into a monthly amount and added up on the last moment of the month.${subs ? ' Yearly prices are divided by 12, weekly prices multiplied by 52/12.' : ' It is taken from your table as given.'}</li>`);
   if (subs) L.push(`<li><b>Counted as paying:</b> active${s.includePastDue ? ' and past-due' : ''} subscriptions${s.includeTrials ? ', free trials' : ''}${s.includeUnpaid ? ', unpaid accounts' : ''}. ${s.includeTrials ? '' : 'Free trials are left out until the trial ends. '}${s.includePastDue ? '' : 'Past-due accounts stop counting at the start of the unpaid period. '}${s.includeUnpaid ? '' : 'Unpaid accounts stop counting at the start of the unpaid period. '}A customer set to cancel counts until the paid period ends.</li>`,
     `<li><b>Tax</b> ${s.keepTax ? 'is left in where prices include it' : 'is removed where the file says prices include it'}. <b>Quantity</b> ${s.ignoreQty ? 'is ignored' : 'multiplies the price'}.</li>`,
     `<li><b>Same customer</b> means the same ${s.identity === 'email' ? 'email address' : 'customer ID'}.</li>`);
   const co = Object.entries(s.coupons).filter(([, v]) => v !== '' && v !== null); if (co.length) L.push(`<li><b>Coupon discounts entered by hand:</b> ${co.map(([k, v]) => `${esc(k)} ${esc(v)}%`).join(', ')}. Applied to the whole life of the subscription.</li>`);
   const fx = Object.entries(s.fx).filter(([, v]) => v > 0); if (fx.length) L.push(`<li><b>Exchange rates entered by hand:</b> ${fx.map(([k, v]) => `1 ${esc(k)} = ${esc(v)} ${esc(r.currency)}`).join(', ')}.</li>`);
-  L.push('<li><b>Customer churn</b> is customers lost in a month divided by customers at its start, pooled over the last 12 complete months. The range is a 95% Wilson interval.</li>',
-    r.withheld.nrr ? '' : '<li><b>Net revenue retention</b> takes the customers paying 12 months ago and compares their MRR now with their MRR then. <b>Gross</b> does the same but ignores increases.</li>',
-    r.tie ? `<li><b>Backed by a payment</b> means a successful payment, after refunds, of at least 99% of the price within one billing period plus ${LIMITS.graceDays} days.</li>` : '');
   return `<ul class="method">${L.join('')}</ul>`;
 }
 
-const fileRow = (label, f) => (f ? `<tr><th scope="row">${label}</th><td>${esc(f.name)}</td><td class="n">${f.size.toLocaleString('en-US')} bytes</td><td class="hash">${esc(f.sha256)}</td></tr>` : '');
+function workings(r) {
+  const $ = (v) => money(v, r.currency), n = (v) => v.toLocaleString('en-US'), x = r.rates, a = r.annual, top = r.active[0], t = r.tie, subs = r.mode === 'subscriptions', L = [];
+  const add = (name, how, sum) => L.push(`<tr><th scope="row">${name}</th><td>${how}</td><td>${sum}</td></tr>`);
+  add('MRR', subs ? 'Price times quantity, turned into a monthly amount and added up at the last moment of the day or month (UTC). Yearly prices are divided by 12, weekly multiplied by 52/12, daily by 365/12.' : 'The amounts in your table for the last month, added up.', `${n(r.accounting.find((g) => g.id === 'counted')?.count || 0)} rows add up to ${$(r.now.closing)}`);
+  if (r.now.customers) add('Average per customer', 'MRR divided by paying customers.', `${$(r.now.closing)} ÷ ${n(r.now.customers)} = ${$(r.now.closing / r.now.customers)}`);
+  if (r.withheld.churn) add('Customer churn', 'Customers lost divided by customers at the start of the month.', 'Withheld');
+  else if (x.opened) add('Customer churn a month', `Customers lost divided by customers at the start of each month, over ${x.months} complete months (${esc(x.from)} to ${esc(x.to)}). The range is a 95% Wilson interval.`, `${n(x.lost)} ÷ ${n(x.opened)} = ${pct(x.customerChurn, 2)}`);
+  if (a && !r.withheld.churn) add('Customers kept for a year', `Customers paying in ${esc(a.from)} who were still paying in ${esc(a.to)}.`, `${n(a.kept)} ÷ ${n(a.customers)} = ${pct(a.logo)}`);
+  if (r.withheld.nrr) add('Net revenue retention', 'MRR now from customers who paid 12 months ago, divided by their MRR then.', 'Withheld');
+  else if (a) { add('Net revenue retention', `MRR in ${esc(a.to)} from customers who paid in ${esc(a.from)}, divided by their MRR then.`, `${$(a.end)} ÷ ${$(a.start)} = ${pct(a.nrr)}`); add('Gross revenue retention', 'The same, but a customer who pays more now counts only at the old amount.', `${$(a.capped)} ÷ ${$(a.start)} = ${pct(a.grr)}`); }
+  if (!r.withheld.churn && r.byAge.length > 1) add('Cohort percentages', 'Customers still paying at each age, divided by all customers in cohorts old enough to have reached it.', `Month 1: ${n(r.byAge[1].kept)} ÷ ${n(r.byAge[1].customers)} = ${pct(r.byAge[1].logo)}`);
+  if (top) add('Largest customer', "That customer's MRR divided by total MRR.", `${$(top.mrr[r.now.i])} ÷ ${$(r.now.closing)} = ${pct(r.concentration.top)}`);
+  if (t) add('Backed by a payment', `Each customer's MRR counts when successful payments, after refunds, cover at least 99% of the price within one billing period plus ${LIMITS.graceDays} days.`, `${$(t.backed)} backed + ${$(t.part)} part paid + ${$(t.none)} not found + ${$(t.unknown)} outside the file = ${$(t.total)}`);
+  return `<div class="scroll"><table class="work-out"><thead><tr><th>Number</th><th>How it is worked out</th><th>In this report</th></tr></thead><tbody>${L.join('')}</tbody></table></div>`;
+}
+
+function rowsAccount(r, name, cap) {
+  const n = (v) => v.toLocaleString('en-US'), out = r.accounting.filter((g) => !g.used), left = out.reduce((a, g) => a + g.count, 0), total = r.accounting.reduce((a, g) => a + g.count, 0);
+  const pay = r.tie, lines = r.paymentsUnread;
+  return `<h3>${esc(r.files.data.name)}</h3><div class="scroll"><table class="rows"><thead><tr><th>What happened to the row</th><th class="n">Rows</th></tr></thead><tbody>${r.accounting.map((g) => `<tr><td>${esc(g.text)}</td><td class="n">${n(g.count)}</td></tr>`).join('')}<tr class="all"><th scope="row">All rows in the file</th><td class="n">${n(total)}</td></tr></tbody></table></div>
+${left ? `<details><summary>Show the ${n(left)} ${left === 1 ? 'row' : 'rows'} left out of MRR</summary>${evidence(out.flatMap((g) => g.rows), r, (k, l) => (k ? name(k, l) : 'Not known'), cap).replace('<th class="n">MRR</th>', '<th></th>')}</details>` : '<p>No rows were left out.</p>'}
+${pay ? `<h3 class="next">${esc(r.files.payments.name)}</h3><div class="scroll"><table class="rows"><thead><tr><th>What happened to the row</th><th class="n">Rows</th></tr></thead><tbody>${pay.accounting.map(([t, c]) => `<tr><td>${esc(t)}</td><td class="n">${n(c)}</td></tr>`).join('')}<tr class="all"><th scope="row">All rows in the file</th><td class="n">${n(pay.totalRows)}</td></tr></tbody></table></div>${lines.length ? `<details><summary>Show the ${n(lines.length)} unreadable ${lines.length === 1 ? 'row' : 'rows'}</summary><ul class="lines">${lines.slice(0, cap).map((l) => `<li>Row ${l.line}: ${esc(l.why)}</li>`).join('')}</ul></details>` : ''}` : ''}`;
+}
+
+// Shown on screen only: the figures to hold against Stripe's own dashboard.
+function compare(r) {
+  const list = r.months.slice(Math.max(0, r.full - 2), r.full + 1).reverse(), hide = !!r.withheld.churn; if (!list.length) return '';
+  return `<details class="compare no-print"><summary>Figures to compare with your Stripe dashboard</summary><div class="scroll"><table><thead><tr><th>Month end (UTC)</th><th class="n">MRR</th><th class="n">Paying customers</th><th class="n">New customers</th><th class="n">Customers lost</th><th class="n">Churn, Stripe's formula</th></tr></thead><tbody>${list.map((m) => `<tr><th scope="row">${esc(m.label)}</th><td class="n">${money(m.closing, r.currency)}</td><td class="n">${m.customers}</td><td class="n">${m.newCustomers}</td><td class="n">${hide ? 'Withheld' : m.churnedCustomers}</td><td class="n">${hide ? 'Withheld' : pct(m.churnedCustomers / (m.openingCustomers + m.newCustomers), 2)}</td></tr>`).join('')}</tbody></table></div><p class="quiet">Stripe divides customers lost by customers at the start plus new ones. Its charts use your account's time zone and its downloaded reports use UTC, so compare with the downloaded reports.</p></details>`;
+}
+
+const fileRow = (label, f) => (f ? `<tr><th scope="row">${label}</th><td>${esc(f.name)}<br><span class="quiet">${esc(f.source)}</span></td><td class="n">${f.size.toLocaleString('en-US')} bytes</td><td class="hash">${esc(f.sha256)}</td></tr>` : '');
 
 export function renderReport(r, { mask = true, live = false, company = '', sample = false, cap = 25, made = null } = {}) {
   const name = namer(r, mask), asks = r.checks.filter((c) => c.ask && c.status !== 'pass').map((c) => c.ask);
@@ -134,7 +161,7 @@ export function renderReport(r, { mask = true, live = false, company = '', sampl
   const k = r.concentration;
   return `${sample ? '<p class="made">Made-up company. Every customer, price and payment here was generated to show how the report works.</p>' : ''}
 <header class="top"><p>${company ? `${esc(company)}, revenue check` : 'Revenue check'} on ${dateLabel(r.asOf)}</p><h1>${esc(headline(r))}</h1></header>
-${statement(r)}${figures(r)}
+${statement(r)}${figures(r)}${live ? compare(r) : ''}
 <section><h2>What needs attention</h2>${checksList(r, name, cap)}</section>
 ${asks.length ? `<section><h2>Questions to send the seller</h2><ol class="asks">${[...new Set(asks)].map((a) => `<li>${esc(a)}</li>`).join('')}</ol></section>` : ''}
 ${churnClaim(r)}
@@ -143,10 +170,11 @@ ${churnClaim(r)}
 <section><h2>Largest customers</h2><p>The top customer is ${pct(k.top)} of MRR, the top five ${pct(k.five)} and the top ten ${pct(k.ten)}.</p>${evidence(k.rows.map((x) => ({ ...x, detail: `${x.detail} of MRR` })), r, name)}</section>
 ${r.renewals ? `<section><h2>Long plans coming up for renewal</h2><div class="scroll"><table><thead><tr><th>Month</th><th class="n">Subscriptions</th><th class="n">MRR up for renewal</th></tr></thead><tbody>${r.renewals.map((x) => `<tr><th scope="row">${esc(x.label)}</th><td class="n">${x.count}</td><td class="n">${money(x.mrr, r.currency)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
 ${r.reasons.length ? `<section><h2>Why subscriptions ended, last 12 months</h2><div class="scroll"><table><thead><tr><th>Reason in the file</th><th class="n">Subscriptions</th><th class="n">MRR</th></tr></thead><tbody>${r.reasons.map((x) => `<tr><td>${esc(x.reason.replace(/_/g, ' '))}</td><td class="n">${x.count}</td><td class="n">${money(x.mrr, r.currency)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
-<section><h2>How it is counted</h2>${method(r)}</section>
-<section><h2>Files used</h2><div class="scroll"><table class="files"><tbody>${fileRow('Revenue', r.files.data)}${fileRow('Payments', r.files.payments)}</tbody></table></div>
+<section><h2>Where the data came from</h2><div class="scroll"><table class="files"><tbody>${fileRow('Revenue', r.files.data)}${fileRow('Payments', r.files.payments)}</tbody></table></div>
 <p class="quiet">The long codes are SHA-256 fingerprints. Anyone with the same files can confirm they have not changed since this report. Retention Lab ${esc(r.version)}${made ? `, made ${esc(made)}` : ''}.</p></section>
-<section class="limits"><h2>What this report cannot tell you</h2><p>It checks the files it was given. It cannot tell whether someone edited a file before sending it. Watch the seller make the export on a screen share, and match payouts to bank statements. This is not an audit, a valuation or financial advice.</p></section>`;
+<section><h2>Where every row went</h2>${rowsAccount(r, name, cap)}</section>
+<section><h2>How each number was worked out</h2>${workings(r)}<h3 class="next">What was counted</h3>${method(r)}</section>
+<section class="limits"><h2>What this report cannot tell you</h2><p>It checks the files it was given. It cannot tell whether someone edited a file before sending it. Watch the seller make the export on a screen share, and match payouts to bank statements. This is not an audit, a valuation or financial advice.</p><p>${EARLY}</p></section>`;
 }
 
 export function standalone(r, css, options) {
@@ -166,5 +194,7 @@ export function monthlyCsv(r) {
 export function exceptionsCsv(r, mask) {
   const name = namer(r, mask), u = Number(money(1, r.currency).replace(/[^\d.]/g, '')) || 0.01;
   return csv([['Check', 'Result', 'Customer', 'What the file shows', 'File rows', `MRR (${r.currency})`],
-    ...r.checks.flatMap((c) => [...(c.rows || []).map((x) => [c.title, STATUS[c.status][1], name(x.key, x.label), x.detail, x.lines.join(' '), +(x.mrr * u).toFixed(3)]), ...(c.lines || []).map((l) => [c.title, STATUS[c.status][1], '', l.why, String(l.line), ''])])]);
+    ...r.checks.flatMap((c) => [...(c.rows || []).map((x) => [c.title, STATUS[c.status][1], name(x.key, x.label), x.detail, x.lines.join(' '), +(x.mrr * u).toFixed(3)]), ...(c.lines || []).map((l) => [c.title, STATUS[c.status][1], '', l.why, String(l.line), ''])]),
+    ...r.accounting.filter((g) => !g.used && g.id !== 'unread').flatMap((g) => g.rows.map((x) => ['Rows left out of MRR', 'Left out', name(x.key, x.label), x.detail, x.lines.join(' '), ''])),
+    ...r.paymentsUnread.map((l) => ['Payments file', 'Left out', '', l.why, String(l.line), ''])]);
 }

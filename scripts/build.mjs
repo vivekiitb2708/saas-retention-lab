@@ -12,7 +12,7 @@ export function styles() {
 }
 function script() {
   const out = ['const M={};'];
-  for (const name of ['parse', 'importers', 'engine', 'report', 'sample', 'app']) {
+  for (const name of ['parse', 'importers', 'engine', 'report', 'diagnostics', 'sample', 'app']) {
     const names = [];
     const body = src(`${name}.js`)
       .replace(/^import \{([^}]+)\} from '\.\/(\w+)\.js';$/gm, (_, list, from) => `const {${list}}=M.${from};`)

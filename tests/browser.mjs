@@ -31,6 +31,12 @@ await page.fill('[data-coupon="EARLY20"]', '20'); await page.press('[data-coupon
 assert.doesNotMatch(await text('#report .statement'), /less than the full price/);
 await claim('mrr', 'lots'); assert.match(await text('#error'), /not a number/); await claim('mrr', '16300'); assert.equal(await text('#error'), '');
 
+// Error report: shown in full before saving, and free of customer details.
+await page.click('[data-do="error"]'); const diag = await text('.diag'); assert.match(diag, /Paying customers: up to 500/); assert.doesNotMatch(diag, /@|cus_|billing|14,?446|\$/);
+{ const [d] = await Promise.all([page.waitForEvent('download'), page.click('#save-report')]); const p = join(dir, 'e.txt'); await d.saveAs(p); assert.equal(readFileSync(p, 'utf8'), diag); }
+await page.click('#dialog .btn:last-child');
+await page.click('.compare summary'); assert.match(await text('.compare'), /Nov 2026/);
+
 // Evidence behind a figure.
 await page.click('[data-ev$=":churned"] >> nth=0'); assert.match(await text('#dialog'), /Lost in/); assert.match(await text('#dialog'), /row/); await page.click('#dialog .btn');
 

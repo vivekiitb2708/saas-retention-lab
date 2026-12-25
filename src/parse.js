@@ -57,12 +57,12 @@ export function parseTable(text) {
   if (all.length < 2) throw new Error('This file has no data rows under its header.');
   const headers = all[0].cells.map((h) => h.trim());
   const rows = all.slice(1).map((r) => ({
-    line: r.line, cells: headers.map((_, i) => (r.cells[i] ?? '').trim()), wide: r.cells.length !== headers.length,
+    line: r.line, cells: headers.map((_, i) => (r.cells[i] ?? '').trim()), extra: r.cells.slice(headers.length).some((v) => v.trim() !== ''),
   }));
   return { headers, rows, delimiter };
 }
 
-const strip = (s) => s.replace(/[\s\u00a0\u202f']/g, '').replace(/^\((.*)\)$/, '-$1').replace(/[^\d.,\-]/g, '');
+const strip = (s) => s.replace(/^([\s(\-]*)\p{L}{1,3}\.?(?=[\s\d$-])/u, '$1').replace(/[\s\u00a0\u202f']/g, '').replace(/^\((.*)\)$/, '-$1').replace(/[^\d.,\-]/g, '');
 
 // Decide once per column whether "," or "." is the decimal mark.
 export function detectDecimal(values) {
@@ -88,6 +88,9 @@ export function detectDecimal(values) {
 export function parseNumber(raw, mark = '.') {
   const original = String(raw ?? '').trim();
   if (!original) return null;
+  // Letters are allowed only as a short currency mark at one end (USD 10, 10 kr). "5k" and "10 users" are not numbers.
+  const words = original.match(/\p{L}+/gu) || [];
+  if (words.length > 1 || (words[0] || '').length > 3 || /\d[^\d]*\p{L}[^\d]*\d/u.test(original) || /^(k|m|b|mn|mm|bn|cr|lac|x)$/i.test(words[0] || '')) return null;
   let s = strip(original);
   if (!/\d/.test(s)) return null;
   s = mark === ',' ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');

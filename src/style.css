@@ -52,7 +52,12 @@ details{margin-top:.5rem}summary{cursor:pointer;color:var(--green);font-size:.93
 .files{font-size:.875rem}.hash{font-size:.75rem;word-break:break-all;min-width:15rem}
 .limits{border-top:4px double var(--ink);padding-top:1.4rem}
 body>.report{max-width:60rem;margin:0 auto;padding:2.5rem 1.5rem 4rem}
+.next{margin-top:1.8rem}.rows{width:auto;min-width:min(34rem,100%)}.rows .all th,.rows .all td{font-weight:650;border-top:1.5px solid var(--ink)}
+.work-out{font-size:.875rem}.work-out th[scope]{font-weight:650;min-width:8rem}.work-out td:nth-child(2){min-width:15rem}.work-out td:last-child{min-width:11rem}
+.compare{margin-top:1.8rem}
 /* The page around the report */
+.start .early{border-left:5px solid var(--amber);padding:.35rem 0 .35rem .9rem;margin-top:1.4rem;font-weight:600;max-width:44ch}
+.diag{background:var(--pad);padding:1rem;margin:1rem 0 0;font:400 .8125rem/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 .bar-top{display:flex;gap:1.5rem;align-items:baseline;justify-content:space-between;padding:1rem clamp(1rem,4vw,3rem);border-bottom:1px solid var(--rule)}
 .brand{font-weight:750;font-size:1.0625rem;color:inherit;text-decoration:none;letter-spacing:-.01em}
 .bar-top nav{display:flex;gap:1.25rem;font-size:.9375rem;flex-wrap:wrap}

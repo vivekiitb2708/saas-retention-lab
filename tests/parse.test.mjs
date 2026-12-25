@@ -10,6 +10,8 @@ test('numbers in both writing styles', () => {
   assert.equal(parseNumber('$1,234.50'), 1234.5); assert.equal(parseNumber('1.234,50 €', ','), 1234.5);
   assert.equal(parseNumber('(12.00)'), -12); assert.equal(parseNumber('1 234,5', ','), 1234.5);
   assert.equal(parseNumber(''), null); assert.equal(parseNumber('n/a'), null); assert.equal(parseNumber('1.2.3'), null);
+  for (const s of ['5k', '1.2m', '10 users', 'ZQ004x', '10 to 20', '3 lac', '2bn']) assert.equal(parseNumber(s), null, s);
+  for (const [s, v] of [['USD 10', 10], ['10 kr', 10], ['Rs. 500', 500], ['Rs.500.50', 500.5], ['(USD 5.00)', -5], ['R$ 9.50', 9.5], ['₹1,200.00', 1200], ['-5', -5]]) assert.equal(parseNumber(s), v, s);
 });
 test('decimal mark is decided per column, and doubt is reported', () => {
   assert.deepEqual(detectDecimal(['49,00', '1.200,00']), { mark: ',', ambiguous: false });
@@ -17,6 +19,7 @@ test('decimal mark is decided per column, and doubt is reported', () => {
   assert.equal(detectDecimal(['1,200', '3,400']).ambiguous, true);
   assert.equal(detectDecimal(['49.00', '49,00']).conflict, true);
   assert.equal(detectDecimal(['49', '120']).ambiguous, false);
+  assert.deepEqual(detectDecimal(['Rs. 500', 'Rs. 49,50']), { mark: ',', ambiguous: false });
 });
 test('dates: ISO, day first, month first, names, Unix time, impossible days', () => {
   assert.equal(day(parseDate('2026-02-28 23:59')), '2026-02-28'); assert.equal(day(parseDate('03/04/2026', 'dmy')), '2026-04-03');

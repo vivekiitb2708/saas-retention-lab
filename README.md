@@ -4,6 +4,8 @@
 
 **Check the MRR before you buy the business.** Open the seller's Stripe or CSV export and see whether the revenue they claim is in the file, how fast customers leave, and which payments never arrived.
 
+**Early version. Tested on sample data only, not yet on a real company export.**
+
 It runs in your browser from one file, `index.html`. Nothing is uploaded, there is no account, and it works offline.
 
 ## Try it
@@ -25,6 +27,8 @@ All sample data is made up.
 - **Rebuilds MRR month by month.** New, returned, upgrades, downgrades and lost add up to the closing figure in every month. Click a figure to see the customers and file rows behind it.
 - **Shows churn and cohorts**, with a range that reflects how few customers there may be.
 - **Writes the questions to send the seller.**
+- **Explains itself.** Every report shows where the data came from, how each number was worked out, and what happened to every row, including the ones left out.
+- **Makes an error report that is safe to send.** It holds counts and fixed words only, and is shown in full before you save it.
 - **Can be repeated.** The report carries file fingerprints and every setting. A saved project recalculates the same numbers and says so if anything differs. It holds no customer data.
 
 ## Files it reads
@@ -56,9 +60,9 @@ The limits that trigger warnings are in `LIMITS` in `src/engine.js`. They are th
 
 ## How it was tested
 
-- Hand-worked cases, with the arithmetic written beside each expected value: `node --test tests/engine.test.mjs tests/parse.test.mjs`
+- Hand-worked cases, with the arithmetic written beside each expected value: `node --test tests/engine.test.mjs tests/parse.test.mjs tests/trust.test.mjs`
 - A separate calculation in Python and SQL that shares no code with the engine, compared for every month and cohort of the sample: `python -m unittest`
-- The built page used in a real browser from disk: `node tests/browser.mjs` (needs Playwright)
+- The built page, the old dashboard and the links in a real browser: `node tests/browser.mjs` and `node tests/site.mjs` (need Playwright)
 
 **Not yet tested on a real company's export.** The Stripe column layout comes from public test files that agree with each other, not from a live account. No outside user or accountant has reviewed it.
 
@@ -71,6 +75,10 @@ It checks the files it is given and cannot tell whether someone edited them firs
 Edit `src/`, then run `node scripts/build.mjs` to rebuild `index.html`. The font is Archivo, under the SIL Open Font License (`src/font/OFL.txt`).
 
 This is an AI-assisted project by Vivek Verma.
+
+## Licence
+
+[Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for the font.
 
 ---
 

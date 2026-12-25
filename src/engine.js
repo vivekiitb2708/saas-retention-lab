@@ -8,6 +8,20 @@ export const DAY = 86400000;
 const endOfDay = (t) => Math.floor(t / DAY) * DAY + DAY;
 const daysInInterval = (months) => (months * 365) / 12;
 
+export const ROW_GROUPS = [
+  ['counted', 'Counted in MRR on the report date', true],
+  ['ended', 'Stopped paying before the report date, used for churn and history', true],
+  ['trial', 'Free trial that has not become a paid plan', false],
+  ['unread', 'Could not be read', false],
+  ['repeated', 'Exact repeat of another row', false],
+  ['norate', 'Currency with no exchange rate', false],
+  ['free', 'Price is zero', false],
+  ['incomplete', 'First payment never completed', false],
+  ['noend', 'Cancelled, with no end date', false],
+  ['neverpaid', 'No paid period, such as paused or unpaid from the start', false],
+  ['later', 'Starts after the report date', false],
+];
+
 export const DEFAULTS = {
   asOf: null, base: null, fx: {}, identity: 'id', coupons: {},
   includePastDue: true, includeTrials: false, includeUnpaid: false, keepTax: false, ignoreQty: false,
@@ -207,7 +221,8 @@ export function analyse({ data, payments = null, claims = {}, settings = {} }) {
   if (yearAgo >= 0) {
     const base = customers.filter((c) => c.mrr[yearAgo] > 0), start = sum(base, (c) => c.mrr[yearAgo]);
     if (start) annual = {
-      from: months[yearAgo].label, to: months[full].label, customers: base.length, start,
+      from: months[yearAgo].label, to: months[full].label, customers: base.length, start, kept: base.filter((c) => c.mrr[full] > 0).length,
+      end: sum(base, (c) => c.mrr[full]), capped: sum(base, (c) => Math.min(c.mrr[full], c.mrr[yearAgo])),
       logo: base.filter((c) => c.mrr[full] > 0).length / base.length,
       nrr: sum(base, (c) => c.mrr[full]) / start, grr: sum(base, (c) => Math.min(c.mrr[full], c.mrr[yearAgo])) / start,
     };
@@ -224,7 +239,7 @@ export function analyse({ data, payments = null, claims = {}, settings = {} }) {
   const byAge = [];
   for (let a = 0; cohorts.some((c) => c.logos.length > a); a++) {
     const old = cohorts.filter((c) => c.logos.length > a);
-    byAge.push({ age: a, customers: sum(old, (c) => c.size), logo: sum(old, (c) => c.logos[a]) / sum(old, (c) => c.size), revenue: sum(old, (c) => c.revenue[a]) / sum(old, (c) => c.start) });
+    byAge.push({ age: a, customers: sum(old, (c) => c.size), kept: sum(old, (c) => c.logos[a]), logo: sum(old, (c) => c.logos[a]) / sum(old, (c) => c.size), revenue: sum(old, (c) => c.revenue[a]) / sum(old, (c) => c.start) });
   }
 
   // 5. Checks: can the file support the numbers?
@@ -287,7 +302,7 @@ export function analyse({ data, payments = null, claims = {}, settings = {} }) {
     for (const c of customers) blink.delete(c.key);
     if (blink.size) check('blink', 'note', `${plural(blink.size, 'customer')} came and went inside one month`, 'They were never there at a month end, so monthly churn does not include them.', { rows: subs.filter((s) => blink.has(keyOf(s, set))).map((s) => row(s, 'Started and ended within a month')) });
 
-    if (payments) tie = tieOut({ live, payments, p, set, val, row });
+    if (payments) tie = tieOut({ live, known: subs, payments, p, set, val, row });
   } else {
     check('starts', 'note', `${plural(months[0].customers, 'customer')} ${months[0].customers === 1 ? 'was' : 'were'} already there in the first month`, `Their real start date is not in the file, so they are left out of the cohort table. They are included everywhere else.`);
     const present = new Set(subs.map((s) => s.month)), gaps = [];
@@ -316,6 +331,30 @@ export function analyse({ data, payments = null, claims = {}, settings = {} }) {
     check('payments', status, tie.unknown === tie.total ? 'The payments file does not cover the current billing periods' : `${$(tie.none + tie.part)} of MRR has no full payment behind it`, `${$(tie.backed)} of ${$(tie.total)} is backed by a successful payment for the current period.${tie.unknown ? ` ${$(tie.unknown)} could not be checked because the payments file does not go back far enough.` : ''}`, { rows: tie.rows, ask: tie.none + tie.part > 0 ? 'Please show how each of these customers paid for the current period.' : null });
   }
 
+  // 7. Every row in the file ends up in exactly one of these groups.
+  const groups = new Map(), put = (id, x) => { if (!groups.has(id)) groups.set(id, []); groups.get(id).push(x); };
+  if (!monthly) {
+    for (const s of repeats) put('repeated', s);
+    for (const s of subs) {
+      const v = monthlyValue(s, set), x = spans.get(s);
+      if (v === null) put('norate', s);
+      else if (v === 0) put('free', s);
+      else if (!x) put(NEVER.has(s.status) ? 'incomplete' : s.status === 'canceled' && s.ended === null && s.canceled === null && s.periodEnd === null ? 'noend' : s.status === 'trialing' || (s.trialEnd !== null && s.trialEnd > s.start) ? 'trial' : 'neverpaid', s);
+      else if (x[0] >= p) put(s.status === 'trialing' ? 'trial' : 'later', s);
+      else put(liveAt(x, p) ? 'counted' : 'ended', s);
+    }
+  } else {
+    const byLine = new Map(); for (const s of subs) byLine.set(s.line, [...(byLine.get(s.line) || []), s]);
+    for (const list of byLine.values()) {
+      const rated = list.filter((s) => s.currency === cur || set.fx[s.currency] > 0), inside = rated.filter((s) => s.month <= last);
+      put(!rated.length ? 'norate' : !inside.length ? 'later' : inside.every((s) => !s.mrr) ? 'free' : inside.some((s) => s.month === last && s.mrr) ? 'counted' : 'ended', list[0]);
+    }
+  }
+  const readLines = new Set(monthly ? subs.map((s) => s.line) : []), unread = new Map();
+  for (const x of data.rejected) if (!readLines.has(x.line)) unread.set(x.line, [...(unread.get(x.line) || []), x.why]);
+  const accounting = ROW_GROUPS.map(([id, text, used]) => ({ id, text, used, count: id === 'unread' ? unread.size : (groups.get(id) || []).length,
+    rows: used ? [] : id === 'unread' ? [...unread].map(([line, why]) => ({ key: '', label: '', lines: [line], detail: why.join('; '), mrr: null })) : (groups.get(id) || []).map((s) => ({ key: monthly ? s.customer : keyOf(s, set), label: monthly ? s.customer : s.email || s.name || s.customer, lines: [s.line], detail: text, mrr: null })) })).filter((g) => g.count);
+
   const order = { fail: 0, warn: 1, note: 2, pass: 3 };
   checks.sort((a, b) => order[a.status] - order[b.status]);
   const long = live.filter((s) => s.months >= 6 && s.periodEnd !== null && s.periodEnd >= p), renewals = [];
@@ -326,19 +365,20 @@ export function analyse({ data, payments = null, claims = {}, settings = {} }) {
   return {
     version: VERSION, mode: monthly ? 'monthly' : 'subscriptions', currency: cur, currencies, settings: set, asOf, first, last, full, months, customers, active, now, rates, annual, cohorts, byAge,
     concentration: { top: topShare, five, ten: sum(active.slice(0, 10), (c) => c.mrr[M - 1]) / (now.closing || 1), rows: shareRows },
-    renewals: long.length ? renewals : null, reasons: [...reasons.values()].sort((a, b) => b.mrr - a.mrr), checks, withheld, tie,
+    accounting, liveRows: live.length, renewals: long.length ? renewals : null, reasons: [...reasons.values()].sort((a, b) => b.mrr - a.mrr), checks, withheld, tie,
     coupons: monthly ? [] : [...new Set(live.filter((s) => s.coupon).map((s) => s.coupon))],
     claims: checkClaims({ claims, subs: monthly ? null : subs, set, p, now, rates, annual, withheld, cur }),
-    files: { data: data.file, payments: payments?.file || null }, rows: { read: data.items.length, total: data.rowCount, rejected: data.rejected.length },
+    files: { data: data.file, payments: payments?.file || null }, paymentsUnread: payments?.rejected || [], rows: { read: data.items.length, total: data.rowCount, rejected: data.rejected.length },
   };
 }
 
 // Is each paying customer's current period backed by money that arrived?
-function tieOut({ live, payments, p, set, val, row }) {
+function tieOut({ live, known, payments, p, set, val, row }) {
   const idx = new Map(), add = (k, x) => { if (k) idx.set(k, [...(idx.get(k) || []), x]); };
   const good = payments.items.filter((x) => x.paid && x.date < p).map((x) => ({ ...x, left: x.amount - x.refunded }));
   for (const x of good) { add(`c:${x.customer}`, x); if (x.email) add(`e:${x.email}`, x); }
   const dates = payments.items.map((x) => x.date), first = dates.reduce((a, b) => Math.min(a, b)), last = dates.reduce((a, b) => Math.max(a, b));
+  const inFile = new Set(known.flatMap((s) => [`c:${s.customer}`, s.email ? `e:${s.email}` : '']));
   const out = { total: 0, backed: 0, part: 0, none: 0, unknown: 0, rows: [], first, last };
   const gap = Math.max(0, p - DAY - last);
   for (const s of [...live].sort((a, b) => b.price * b.qty - a.price * a.qty)) {
@@ -350,13 +390,24 @@ function tieOut({ live, payments, p, set, val, row }) {
     const whole = mine.filter((x) => x.left >= bill * 0.99).sort((a, b) => a.left - b.left)[0];
     const pool = sum(mine, (x) => x.left);
     if (whole || pool >= bill * 0.99) {
-      let need = bill; for (const x of whole ? [whole] : mine) { const t = Math.min(need, x.left); x.left -= t; need -= t; }
+      let need = bill; for (const x of whole ? [whole] : mine) { const t = Math.min(need, x.left); x.left -= t; need -= t; if (t > 0) x.used = true; }
       out.backed += v;
     } else if (gap > 35 * DAY || (first > since + LIMITS.graceDays * DAY && pool === 0)) out.unknown += v;
-    else if (pool > 0) { out.part += v; mine.forEach((x) => { x.left = 0; }); out.rows.push(row(s, `Paid ${money(pool, s.currency)} of ${money(bill, s.currency)}${s.coupon ? `, coupon ${s.coupon}` : ''}`)); }
+    else if (pool > 0) { out.part += v; mine.forEach((x) => { x.left = 0; x.used = true; }); out.rows.push(row(s, `Paid ${money(pool, s.currency)} of ${money(bill, s.currency)}${s.coupon ? `, coupon ${s.coupon}` : ''}`)); }
     else { out.none += v; out.rows.push(row(s, `No successful payment since ${dateLabel(since)}${s.status === 'past_due' ? ', past due' : ''}`)); }
   }
   out.rows.sort((a, b) => b.mrr - a.mrr);
+  const left = good.filter((x) => !x.used), stranger = (x) => !inFile.has(`c:${x.customer}`) && !(x.email && inFile.has(`e:${x.email}`));
+  out.accounting = [
+    ['Matched to a paying customer for the current period', good.length - left.length],
+    ['Successful, for an earlier period or not needed', left.filter((x) => x.amount > x.refunded && !stranger(x)).length],
+    ['Successful, but the customer is not in the revenue file', left.filter((x) => x.amount > x.refunded && stranger(x)).length],
+    ['Fully refunded', left.filter((x) => x.amount <= x.refunded).length],
+    ['Failed or not completed', payments.items.filter((x) => !x.paid && x.date < p).length],
+    ['Dated after the report date', payments.items.filter((x) => x.date >= p).length],
+    ['Could not be read', payments.rejected.length],
+  ].filter(([, n]) => n);
+  out.totalRows = payments.rowCount;
   return out;
 }
 

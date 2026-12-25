@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Foqg3U8W5kGC2uQ0NCpQFA16rFHHCoqJlMmvJU0ob08='; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-kGbQWPsekf3tp8IjXVRCvsEXmJ6h8vg0AvS3XysbkTg='; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Retention Lab: check a SaaS business's MRR</title>
 <meta name="description" content="Open a Stripe or CSV export and see whether the MRR, churn and payments hold up. Runs in your browser. Nothing is uploaded.">
@@ -62,7 +62,12 @@ details{margin-top:.5rem}summary{cursor:pointer;color:var(--green);font-size:.93
 .files{font-size:.875rem}.hash{font-size:.75rem;word-break:break-all;min-width:15rem}
 .limits{border-top:4px double var(--ink);padding-top:1.4rem}
 body>.report{max-width:60rem;margin:0 auto;padding:2.5rem 1.5rem 4rem}
+.next{margin-top:1.8rem}.rows{width:auto;min-width:min(34rem,100%)}.rows .all th,.rows .all td{font-weight:650;border-top:1.5px solid var(--ink)}
+.work-out{font-size:.875rem}.work-out th[scope]{font-weight:650;min-width:8rem}.work-out td:nth-child(2){min-width:15rem}.work-out td:last-child{min-width:11rem}
+.compare{margin-top:1.8rem}
 /* The page around the report */
+.start .early{border-left:5px solid var(--amber);padding:.35rem 0 .35rem .9rem;margin-top:1.4rem;font-weight:600;max-width:44ch}
+.diag{background:var(--pad);padding:1rem;margin:1rem 0 0;font:400 .8125rem/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 .bar-top{display:flex;gap:1.5rem;align-items:baseline;justify-content:space-between;padding:1rem clamp(1rem,4vw,3rem);border-bottom:1px solid var(--rule)}
 .brand{font-weight:750;font-size:1.0625rem;color:inherit;text-decoration:none;letter-spacing:-.01em}
 .bar-top nav{display:flex;gap:1.25rem;font-size:.9375rem;flex-wrap:wrap}
@@ -113,6 +118,7 @@ dialog .btn{margin-top:1.2rem}
       <div>
         <h1>Check the MRR before you buy the business</h1>
         <p class="lead">Open the seller's Stripe or CSV export. See whether the revenue they claim is in the file, how fast customers leave, and which payments never arrived.</p>
+        <p class="early" id="early">Early version. Tested on sample data only, not yet on a real company export.</p>
         <div class="drop" id="drop">
           <button class="btn" id="open" type="button">Open an export</button>
           <p>or drop the file here. It stays on this computer.</p>
@@ -198,12 +204,12 @@ function parseTable(text) {
   if (all.length < 2) throw new Error('This file has no data rows under its header.');
   const headers = all[0].cells.map((h) => h.trim());
   const rows = all.slice(1).map((r) => ({
-    line: r.line, cells: headers.map((_, i) => (r.cells[i] ?? '').trim()), wide: r.cells.length !== headers.length,
+    line: r.line, cells: headers.map((_, i) => (r.cells[i] ?? '').trim()), extra: r.cells.slice(headers.length).some((v) => v.trim() !== ''),
   }));
   return { headers, rows, delimiter };
 }
 
-const strip = (s) => s.replace(/[\s\u00a0\u202f']/g, '').replace(/^\((.*)\)$/, '-$1').replace(/[^\d.,\-]/g, '');
+const strip = (s) => s.replace(/^([\s(\-]*)\p{L}{1,3}\.?(?=[\s\d$-])/u, '$1').replace(/[\s\u00a0\u202f']/g, '').replace(/^\((.*)\)$/, '-$1').replace(/[^\d.,\-]/g, '');
 
 // Decide once per column whether "," or "." is the decimal mark.
 function detectDecimal(values) {
@@ -229,6 +235,9 @@ function detectDecimal(values) {
 function parseNumber(raw, mark = '.') {
   const original = String(raw ?? '').trim();
   if (!original) return null;
+  // Letters are allowed only as a short currency mark at one end (USD 10, 10 kr). "5k" and "10 users" are not numbers.
+  const words = original.match(/\p{L}+/gu) || [];
+  if (words.length > 1 || (words[0] || '').length > 3 || /\d[^\d]*\p{L}[^\d]*\d/u.test(original) || /^(k|m|b|mn|mm|bn|cr|lac|x)$/i.test(words[0] || '')) return null;
   let s = strip(original);
   if (!/\d/.test(s)) return null;
   s = mark === ',' ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
@@ -409,6 +418,7 @@ function recognise(table) {
 }
 
 function suggestMapping(table, kind, info = {}) {
+  const source = info.kind === kind ? info.source : 'Your own table, columns matched by hand';
   const h = table.headers.map(norm), cols = {};
   for (const [field, , aliases] of FIELDS[kind]) {
     const hit = aliases.map((a) => h.indexOf(a)).find((i) => i >= 0);
@@ -421,7 +431,7 @@ function suggestMapping(table, kind, info = {}) {
     cols.created = h.indexOf('created');
   }
   if (info.wideMonths) { cols.month = -1; cols.mrr = -1; }
-  const map = { kind, cols, wideMonths: info.wideMonths || null, cents: false, fixedInterval: 'month' };
+  const map = { kind, source, cols, wideMonths: info.wideMonths || null, cents: false, fixedInterval: 'month' };
   return withFormats(table, map);
 }
 
@@ -475,6 +485,8 @@ function readTable(table, map, { defaultCurrency = 'USD' } = {}) {
   const rejected = [], items = [];
   const cur = (r) => (cell(r, 'currency') || defaultCurrency).toUpperCase().slice(0, 3);
   const reject = (r, why) => rejected.push({ line: r.line, why });
+  // A row with more values than columns has usually been split in the wrong place, for example by an unquoted 1,000.
+  const rows = table.rows.filter((r) => { if (r.extra) reject(r, 'has more values than there are columns'); return !r.extra; });
   const date = (r, f, label, bad) => {
     const raw = cell(r, f); if (!raw) return null;
     const t = parseDate(raw, map.dateOrder); if (t === null) bad.push(`${label} "${raw}" is not a date`);
@@ -482,7 +494,7 @@ function readTable(table, map, { defaultCurrency = 'USD' } = {}) {
   };
 
   if (map.kind === 'monthly') {
-    for (const r of table.rows) {
+    for (const r of rows) {
       const customer = cell(r, 'customer'), currency = cur(r);
       if (!customer || /^(grand )?(sub)?total\b/i.test(customer)) { reject(r, customer ? 'looks like a total row' : 'no customer'); continue; }
       const pairs = map.wideMonths ? map.wideMonths.map(([m, i]) => [m, r.cells[i]]) : [[parseMonth(cell(r, 'month'), map.dateOrder), cell(r, 'mrr')]];
@@ -496,7 +508,7 @@ function readTable(table, map, { defaultCurrency = 'USD' } = {}) {
       }
     }
   } else if (map.kind === 'payments') {
-    for (const r of table.rows) {
+    for (const r of rows) {
       const bad = [], currency = cur(r), t = date(r, 'date', 'date', bad);
       const v = parseNumber(cell(r, 'amount'), map.decimal), ref = parseNumber(cell(r, 'refunded'), map.decimal) || 0;
       if (t === null && !bad.length) bad.push('no payment date');
@@ -510,7 +522,7 @@ function readTable(table, map, { defaultCurrency = 'USD' } = {}) {
       });
     }
   } else {
-    for (const r of table.rows) {
+    for (const r of rows) {
       const bad = [], currency = cur(r), v = parseNumber(cell(r, 'amount'), map.decimal);
       const intervalText = (map.cols.interval ?? -1) >= 0 ? cell(r, 'interval') : map.fixedInterval;
       const months = intervalMonths(intervalText), email = cell(r, 'email').toLowerCase();
@@ -537,7 +549,7 @@ function readTable(table, map, { defaultCurrency = 'USD' } = {}) {
     }
   }
   if (!items.length) throw new Error(`None of the ${table.rows.length} rows could be read. The first problem: ${rejected[0] ? `row ${rejected[0].line}, ${rejected[0].why}` : 'no rows'}.`);
-  return { kind: map.kind, items, rejected, rowCount: table.rows.length, file: table.file, map };
+  return { kind: map.kind, items, rejected, rowCount: table.rows.length, file: { ...table.file, source: map.source }, map };
 }
 
 return {FIELDS,openTable,recognise,suggestMapping,withFormats,missingFields,decimalsOf,intervalMonths,readTable};})();
@@ -551,6 +563,20 @@ const VERSION = '0.1.0';
 const DAY = 86400000;
 const endOfDay = (t) => Math.floor(t / DAY) * DAY + DAY;
 const daysInInterval = (months) => (months * 365) / 12;
+
+const ROW_GROUPS = [
+  ['counted', 'Counted in MRR on the report date', true],
+  ['ended', 'Stopped paying before the report date, used for churn and history', true],
+  ['trial', 'Free trial that has not become a paid plan', false],
+  ['unread', 'Could not be read', false],
+  ['repeated', 'Exact repeat of another row', false],
+  ['norate', 'Currency with no exchange rate', false],
+  ['free', 'Price is zero', false],
+  ['incomplete', 'First payment never completed', false],
+  ['noend', 'Cancelled, with no end date', false],
+  ['neverpaid', 'No paid period, such as paused or unpaid from the start', false],
+  ['later', 'Starts after the report date', false],
+];
 
 const DEFAULTS = {
   asOf: null, base: null, fx: {}, identity: 'id', coupons: {},
@@ -751,7 +777,8 @@ function analyse({ data, payments = null, claims = {}, settings = {} }) {
   if (yearAgo >= 0) {
     const base = customers.filter((c) => c.mrr[yearAgo] > 0), start = sum(base, (c) => c.mrr[yearAgo]);
     if (start) annual = {
-      from: months[yearAgo].label, to: months[full].label, customers: base.length, start,
+      from: months[yearAgo].label, to: months[full].label, customers: base.length, start, kept: base.filter((c) => c.mrr[full] > 0).length,
+      end: sum(base, (c) => c.mrr[full]), capped: sum(base, (c) => Math.min(c.mrr[full], c.mrr[yearAgo])),
       logo: base.filter((c) => c.mrr[full] > 0).length / base.length,
       nrr: sum(base, (c) => c.mrr[full]) / start, grr: sum(base, (c) => Math.min(c.mrr[full], c.mrr[yearAgo])) / start,
     };
@@ -768,7 +795,7 @@ function analyse({ data, payments = null, claims = {}, settings = {} }) {
   const byAge = [];
   for (let a = 0; cohorts.some((c) => c.logos.length > a); a++) {
     const old = cohorts.filter((c) => c.logos.length > a);
-    byAge.push({ age: a, customers: sum(old, (c) => c.size), logo: sum(old, (c) => c.logos[a]) / sum(old, (c) => c.size), revenue: sum(old, (c) => c.revenue[a]) / sum(old, (c) => c.start) });
+    byAge.push({ age: a, customers: sum(old, (c) => c.size), kept: sum(old, (c) => c.logos[a]), logo: sum(old, (c) => c.logos[a]) / sum(old, (c) => c.size), revenue: sum(old, (c) => c.revenue[a]) / sum(old, (c) => c.start) });
   }
 
   // 5. Checks: can the file support the numbers?
@@ -831,7 +858,7 @@ function analyse({ data, payments = null, claims = {}, settings = {} }) {
     for (const c of customers) blink.delete(c.key);
     if (blink.size) check('blink', 'note', `${plural(blink.size, 'customer')} came and went inside one month`, 'They were never there at a month end, so monthly churn does not include them.', { rows: subs.filter((s) => blink.has(keyOf(s, set))).map((s) => row(s, 'Started and ended within a month')) });
 
-    if (payments) tie = tieOut({ live, payments, p, set, val, row });
+    if (payments) tie = tieOut({ live, known: subs, payments, p, set, val, row });
   } else {
     check('starts', 'note', `${plural(months[0].customers, 'customer')} ${months[0].customers === 1 ? 'was' : 'were'} already there in the first month`, `Their real start date is not in the file, so they are left out of the cohort table. They are included everywhere else.`);
     const present = new Set(subs.map((s) => s.month)), gaps = [];
@@ -860,6 +887,30 @@ function analyse({ data, payments = null, claims = {}, settings = {} }) {
     check('payments', status, tie.unknown === tie.total ? 'The payments file does not cover the current billing periods' : `${$(tie.none + tie.part)} of MRR has no full payment behind it`, `${$(tie.backed)} of ${$(tie.total)} is backed by a successful payment for the current period.${tie.unknown ? ` ${$(tie.unknown)} could not be checked because the payments file does not go back far enough.` : ''}`, { rows: tie.rows, ask: tie.none + tie.part > 0 ? 'Please show how each of these customers paid for the current period.' : null });
   }
 
+  // 7. Every row in the file ends up in exactly one of these groups.
+  const groups = new Map(), put = (id, x) => { if (!groups.has(id)) groups.set(id, []); groups.get(id).push(x); };
+  if (!monthly) {
+    for (const s of repeats) put('repeated', s);
+    for (const s of subs) {
+      const v = monthlyValue(s, set), x = spans.get(s);
+      if (v === null) put('norate', s);
+      else if (v === 0) put('free', s);
+      else if (!x) put(NEVER.has(s.status) ? 'incomplete' : s.status === 'canceled' && s.ended === null && s.canceled === null && s.periodEnd === null ? 'noend' : s.status === 'trialing' || (s.trialEnd !== null && s.trialEnd > s.start) ? 'trial' : 'neverpaid', s);
+      else if (x[0] >= p) put(s.status === 'trialing' ? 'trial' : 'later', s);
+      else put(liveAt(x, p) ? 'counted' : 'ended', s);
+    }
+  } else {
+    const byLine = new Map(); for (const s of subs) byLine.set(s.line, [...(byLine.get(s.line) || []), s]);
+    for (const list of byLine.values()) {
+      const rated = list.filter((s) => s.currency === cur || set.fx[s.currency] > 0), inside = rated.filter((s) => s.month <= last);
+      put(!rated.length ? 'norate' : !inside.length ? 'later' : inside.every((s) => !s.mrr) ? 'free' : inside.some((s) => s.month === last && s.mrr) ? 'counted' : 'ended', list[0]);
+    }
+  }
+  const readLines = new Set(monthly ? subs.map((s) => s.line) : []), unread = new Map();
+  for (const x of data.rejected) if (!readLines.has(x.line)) unread.set(x.line, [...(unread.get(x.line) || []), x.why]);
+  const accounting = ROW_GROUPS.map(([id, text, used]) => ({ id, text, used, count: id === 'unread' ? unread.size : (groups.get(id) || []).length,
+    rows: used ? [] : id === 'unread' ? [...unread].map(([line, why]) => ({ key: '', label: '', lines: [line], detail: why.join('; '), mrr: null })) : (groups.get(id) || []).map((s) => ({ key: monthly ? s.customer : keyOf(s, set), label: monthly ? s.customer : s.email || s.name || s.customer, lines: [s.line], detail: text, mrr: null })) })).filter((g) => g.count);
+
   const order = { fail: 0, warn: 1, note: 2, pass: 3 };
   checks.sort((a, b) => order[a.status] - order[b.status]);
   const long = live.filter((s) => s.months >= 6 && s.periodEnd !== null && s.periodEnd >= p), renewals = [];
@@ -870,19 +921,20 @@ function analyse({ data, payments = null, claims = {}, settings = {} }) {
   return {
     version: VERSION, mode: monthly ? 'monthly' : 'subscriptions', currency: cur, currencies, settings: set, asOf, first, last, full, months, customers, active, now, rates, annual, cohorts, byAge,
     concentration: { top: topShare, five, ten: sum(active.slice(0, 10), (c) => c.mrr[M - 1]) / (now.closing || 1), rows: shareRows },
-    renewals: long.length ? renewals : null, reasons: [...reasons.values()].sort((a, b) => b.mrr - a.mrr), checks, withheld, tie,
+    accounting, liveRows: live.length, renewals: long.length ? renewals : null, reasons: [...reasons.values()].sort((a, b) => b.mrr - a.mrr), checks, withheld, tie,
     coupons: monthly ? [] : [...new Set(live.filter((s) => s.coupon).map((s) => s.coupon))],
     claims: checkClaims({ claims, subs: monthly ? null : subs, set, p, now, rates, annual, withheld, cur }),
-    files: { data: data.file, payments: payments?.file || null }, rows: { read: data.items.length, total: data.rowCount, rejected: data.rejected.length },
+    files: { data: data.file, payments: payments?.file || null }, paymentsUnread: payments?.rejected || [], rows: { read: data.items.length, total: data.rowCount, rejected: data.rejected.length },
   };
 }
 
 // Is each paying customer's current period backed by money that arrived?
-function tieOut({ live, payments, p, set, val, row }) {
+function tieOut({ live, known, payments, p, set, val, row }) {
   const idx = new Map(), add = (k, x) => { if (k) idx.set(k, [...(idx.get(k) || []), x]); };
   const good = payments.items.filter((x) => x.paid && x.date < p).map((x) => ({ ...x, left: x.amount - x.refunded }));
   for (const x of good) { add(`c:${x.customer}`, x); if (x.email) add(`e:${x.email}`, x); }
   const dates = payments.items.map((x) => x.date), first = dates.reduce((a, b) => Math.min(a, b)), last = dates.reduce((a, b) => Math.max(a, b));
+  const inFile = new Set(known.flatMap((s) => [`c:${s.customer}`, s.email ? `e:${s.email}` : '']));
   const out = { total: 0, backed: 0, part: 0, none: 0, unknown: 0, rows: [], first, last };
   const gap = Math.max(0, p - DAY - last);
   for (const s of [...live].sort((a, b) => b.price * b.qty - a.price * a.qty)) {
@@ -894,13 +946,24 @@ function tieOut({ live, payments, p, set, val, row }) {
     const whole = mine.filter((x) => x.left >= bill * 0.99).sort((a, b) => a.left - b.left)[0];
     const pool = sum(mine, (x) => x.left);
     if (whole || pool >= bill * 0.99) {
-      let need = bill; for (const x of whole ? [whole] : mine) { const t = Math.min(need, x.left); x.left -= t; need -= t; }
+      let need = bill; for (const x of whole ? [whole] : mine) { const t = Math.min(need, x.left); x.left -= t; need -= t; if (t > 0) x.used = true; }
       out.backed += v;
     } else if (gap > 35 * DAY || (first > since + LIMITS.graceDays * DAY && pool === 0)) out.unknown += v;
-    else if (pool > 0) { out.part += v; mine.forEach((x) => { x.left = 0; }); out.rows.push(row(s, `Paid ${money(pool, s.currency)} of ${money(bill, s.currency)}${s.coupon ? `, coupon ${s.coupon}` : ''}`)); }
+    else if (pool > 0) { out.part += v; mine.forEach((x) => { x.left = 0; x.used = true; }); out.rows.push(row(s, `Paid ${money(pool, s.currency)} of ${money(bill, s.currency)}${s.coupon ? `, coupon ${s.coupon}` : ''}`)); }
     else { out.none += v; out.rows.push(row(s, `No successful payment since ${dateLabel(since)}${s.status === 'past_due' ? ', past due' : ''}`)); }
   }
   out.rows.sort((a, b) => b.mrr - a.mrr);
+  const left = good.filter((x) => !x.used), stranger = (x) => !inFile.has(`c:${x.customer}`) && !(x.email && inFile.has(`e:${x.email}`));
+  out.accounting = [
+    ['Matched to a paying customer for the current period', good.length - left.length],
+    ['Successful, for an earlier period or not needed', left.filter((x) => x.amount > x.refunded && !stranger(x)).length],
+    ['Successful, but the customer is not in the revenue file', left.filter((x) => x.amount > x.refunded && stranger(x)).length],
+    ['Fully refunded', left.filter((x) => x.amount <= x.refunded).length],
+    ['Failed or not completed', payments.items.filter((x) => !x.paid && x.date < p).length],
+    ['Dated after the report date', payments.items.filter((x) => x.date >= p).length],
+    ['Could not be read', payments.rejected.length],
+  ].filter(([, n]) => n);
+  out.totalRows = payments.rowCount;
   return out;
 }
 
@@ -964,13 +1027,14 @@ function fingerprintOf(r) {
   return JSON.stringify([r.version, r.currency, r.asOf, r.months.map((m) => [m.month, m.closing, m.customers, m.new, m.reactivated, m.expansion, m.contraction, m.churned, m.churnedCustomers]), r.cohorts.map((c) => [c.month, c.size, c.logos, c.revenue]), r.checks.map((c) => [c.id, c.status, c.title]), r.tie && [r.tie.backed, r.tie.part, r.tie.none, r.tie.unknown]]);
 }
 
-return {VERSION,DAY,DEFAULTS,LIMITS,money,pct,paidSpan,monthlyValue,snapshot,guessAsOf,movements,analyse,VARIANTS,fingerprintOf};})();
+return {VERSION,DAY,ROW_GROUPS,DEFAULTS,LIMITS,money,pct,paidSpan,monthlyValue,snapshot,guessAsOf,movements,analyse,VARIANTS,fingerprintOf};})();
 M.report=(()=>{
 // Turns a result into HTML and CSV. The page and the saved report use the same functions.
 const { money, pct, LIMITS }=M.engine;
 const { dateLabel, isoDay }=M.parse;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const EARLY = 'Early version. Tested on sample data only, not yet on a real company export.';
 const STATUS = { fail: ['✕', 'Problem'], warn: ['!', 'Look into this'], note: ['i', 'Good to know'], pass: ['✓', 'Fine'] };
 
 function namer(r, mask) {
@@ -984,7 +1048,7 @@ const linesText = (lines) => `${lines.length > 1 ? 'rows' : 'row'} ${lines.slice
 function evidence(rows, r, name, cap = 1e9) {
   if (!rows?.length) return '';
   const shown = rows.slice(0, cap);
-  return `<div class="scroll"><table class="ev"><thead><tr><th>Customer</th><th>What the file shows</th><th>Where</th><th class="n">MRR</th></tr></thead><tbody>${shown.map((x) => `<tr><td>${esc(name(x.key, x.label))}</td><td>${esc(x.detail)}</td><td>${esc(linesText(x.lines))}</td><td class="n">${money(x.mrr, r.currency)}</td></tr>`).join('')}</tbody></table></div>${rows.length > cap ? `<p class="quiet">Showing ${cap} of ${rows.length}. The full list is in the exceptions CSV.</p>` : ''}`;
+  return `<div class="scroll"><table class="ev"><thead><tr><th>Customer</th><th>What the file shows</th><th>Where</th><th class="n">MRR</th></tr></thead><tbody>${shown.map((x) => `<tr><td>${esc(name(x.key, x.label))}</td><td>${esc(x.detail)}</td><td>${esc(linesText(x.lines))}</td><td class="n">${x.mrr === null ? '' : money(x.mrr, r.currency)}</td></tr>`).join('')}</tbody></table></div>${rows.length > cap ? `<p class="quiet">Showing ${cap} of ${rows.length}. The full list is in the exceptions CSV.</p>` : ''}`;
 }
 
 function headline(r) {
@@ -1082,19 +1146,45 @@ function checksList(r, name, cap) {
 
 function method(r) {
   const s = r.settings, subs = r.mode === 'subscriptions', L = [];
-  L.push(`<li><b>MRR</b> is each customer's price turned into a monthly amount and added up on the last moment of the month.${subs ? ' Yearly prices are divided by 12, weekly prices multiplied by 52/12.' : ' It is taken from your table as given.'}</li>`);
   if (subs) L.push(`<li><b>Counted as paying:</b> active${s.includePastDue ? ' and past-due' : ''} subscriptions${s.includeTrials ? ', free trials' : ''}${s.includeUnpaid ? ', unpaid accounts' : ''}. ${s.includeTrials ? '' : 'Free trials are left out until the trial ends. '}${s.includePastDue ? '' : 'Past-due accounts stop counting at the start of the unpaid period. '}${s.includeUnpaid ? '' : 'Unpaid accounts stop counting at the start of the unpaid period. '}A customer set to cancel counts until the paid period ends.</li>`,
     `<li><b>Tax</b> ${s.keepTax ? 'is left in where prices include it' : 'is removed where the file says prices include it'}. <b>Quantity</b> ${s.ignoreQty ? 'is ignored' : 'multiplies the price'}.</li>`,
     `<li><b>Same customer</b> means the same ${s.identity === 'email' ? 'email address' : 'customer ID'}.</li>`);
   const co = Object.entries(s.coupons).filter(([, v]) => v !== '' && v !== null); if (co.length) L.push(`<li><b>Coupon discounts entered by hand:</b> ${co.map(([k, v]) => `${esc(k)} ${esc(v)}%`).join(', ')}. Applied to the whole life of the subscription.</li>`);
   const fx = Object.entries(s.fx).filter(([, v]) => v > 0); if (fx.length) L.push(`<li><b>Exchange rates entered by hand:</b> ${fx.map(([k, v]) => `1 ${esc(k)} = ${esc(v)} ${esc(r.currency)}`).join(', ')}.</li>`);
-  L.push('<li><b>Customer churn</b> is customers lost in a month divided by customers at its start, pooled over the last 12 complete months. The range is a 95% Wilson interval.</li>',
-    r.withheld.nrr ? '' : '<li><b>Net revenue retention</b> takes the customers paying 12 months ago and compares their MRR now with their MRR then. <b>Gross</b> does the same but ignores increases.</li>',
-    r.tie ? `<li><b>Backed by a payment</b> means a successful payment, after refunds, of at least 99% of the price within one billing period plus ${LIMITS.graceDays} days.</li>` : '');
   return `<ul class="method">${L.join('')}</ul>`;
 }
 
-const fileRow = (label, f) => (f ? `<tr><th scope="row">${label}</th><td>${esc(f.name)}</td><td class="n">${f.size.toLocaleString('en-US')} bytes</td><td class="hash">${esc(f.sha256)}</td></tr>` : '');
+function workings(r) {
+  const $ = (v) => money(v, r.currency), n = (v) => v.toLocaleString('en-US'), x = r.rates, a = r.annual, top = r.active[0], t = r.tie, subs = r.mode === 'subscriptions', L = [];
+  const add = (name, how, sum) => L.push(`<tr><th scope="row">${name}</th><td>${how}</td><td>${sum}</td></tr>`);
+  add('MRR', subs ? 'Price times quantity, turned into a monthly amount and added up at the last moment of the day or month (UTC). Yearly prices are divided by 12, weekly multiplied by 52/12, daily by 365/12.' : 'The amounts in your table for the last month, added up.', `${n(r.accounting.find((g) => g.id === 'counted')?.count || 0)} rows add up to ${$(r.now.closing)}`);
+  if (r.now.customers) add('Average per customer', 'MRR divided by paying customers.', `${$(r.now.closing)} ÷ ${n(r.now.customers)} = ${$(r.now.closing / r.now.customers)}`);
+  if (r.withheld.churn) add('Customer churn', 'Customers lost divided by customers at the start of the month.', 'Withheld');
+  else if (x.opened) add('Customer churn a month', `Customers lost divided by customers at the start of each month, over ${x.months} complete months (${esc(x.from)} to ${esc(x.to)}). The range is a 95% Wilson interval.`, `${n(x.lost)} ÷ ${n(x.opened)} = ${pct(x.customerChurn, 2)}`);
+  if (a && !r.withheld.churn) add('Customers kept for a year', `Customers paying in ${esc(a.from)} who were still paying in ${esc(a.to)}.`, `${n(a.kept)} ÷ ${n(a.customers)} = ${pct(a.logo)}`);
+  if (r.withheld.nrr) add('Net revenue retention', 'MRR now from customers who paid 12 months ago, divided by their MRR then.', 'Withheld');
+  else if (a) { add('Net revenue retention', `MRR in ${esc(a.to)} from customers who paid in ${esc(a.from)}, divided by their MRR then.`, `${$(a.end)} ÷ ${$(a.start)} = ${pct(a.nrr)}`); add('Gross revenue retention', 'The same, but a customer who pays more now counts only at the old amount.', `${$(a.capped)} ÷ ${$(a.start)} = ${pct(a.grr)}`); }
+  if (!r.withheld.churn && r.byAge.length > 1) add('Cohort percentages', 'Customers still paying at each age, divided by all customers in cohorts old enough to have reached it.', `Month 1: ${n(r.byAge[1].kept)} ÷ ${n(r.byAge[1].customers)} = ${pct(r.byAge[1].logo)}`);
+  if (top) add('Largest customer', "That customer's MRR divided by total MRR.", `${$(top.mrr[r.now.i])} ÷ ${$(r.now.closing)} = ${pct(r.concentration.top)}`);
+  if (t) add('Backed by a payment', `Each customer's MRR counts when successful payments, after refunds, cover at least 99% of the price within one billing period plus ${LIMITS.graceDays} days.`, `${$(t.backed)} backed + ${$(t.part)} part paid + ${$(t.none)} not found + ${$(t.unknown)} outside the file = ${$(t.total)}`);
+  return `<div class="scroll"><table class="work-out"><thead><tr><th>Number</th><th>How it is worked out</th><th>In this report</th></tr></thead><tbody>${L.join('')}</tbody></table></div>`;
+}
+
+function rowsAccount(r, name, cap) {
+  const n = (v) => v.toLocaleString('en-US'), out = r.accounting.filter((g) => !g.used), left = out.reduce((a, g) => a + g.count, 0), total = r.accounting.reduce((a, g) => a + g.count, 0);
+  const pay = r.tie, lines = r.paymentsUnread;
+  return `<h3>${esc(r.files.data.name)}</h3><div class="scroll"><table class="rows"><thead><tr><th>What happened to the row</th><th class="n">Rows</th></tr></thead><tbody>${r.accounting.map((g) => `<tr><td>${esc(g.text)}</td><td class="n">${n(g.count)}</td></tr>`).join('')}<tr class="all"><th scope="row">All rows in the file</th><td class="n">${n(total)}</td></tr></tbody></table></div>
+${left ? `<details><summary>Show the ${n(left)} ${left === 1 ? 'row' : 'rows'} left out of MRR</summary>${evidence(out.flatMap((g) => g.rows), r, (k, l) => (k ? name(k, l) : 'Not known'), cap).replace('<th class="n">MRR</th>', '<th></th>')}</details>` : '<p>No rows were left out.</p>'}
+${pay ? `<h3 class="next">${esc(r.files.payments.name)}</h3><div class="scroll"><table class="rows"><thead><tr><th>What happened to the row</th><th class="n">Rows</th></tr></thead><tbody>${pay.accounting.map(([t, c]) => `<tr><td>${esc(t)}</td><td class="n">${n(c)}</td></tr>`).join('')}<tr class="all"><th scope="row">All rows in the file</th><td class="n">${n(pay.totalRows)}</td></tr></tbody></table></div>${lines.length ? `<details><summary>Show the ${n(lines.length)} unreadable ${lines.length === 1 ? 'row' : 'rows'}</summary><ul class="lines">${lines.slice(0, cap).map((l) => `<li>Row ${l.line}: ${esc(l.why)}</li>`).join('')}</ul></details>` : ''}` : ''}`;
+}
+
+// Shown on screen only: the figures to hold against Stripe's own dashboard.
+function compare(r) {
+  const list = r.months.slice(Math.max(0, r.full - 2), r.full + 1).reverse(), hide = !!r.withheld.churn; if (!list.length) return '';
+  return `<details class="compare no-print"><summary>Figures to compare with your Stripe dashboard</summary><div class="scroll"><table><thead><tr><th>Month end (UTC)</th><th class="n">MRR</th><th class="n">Paying customers</th><th class="n">New customers</th><th class="n">Customers lost</th><th class="n">Churn, Stripe's formula</th></tr></thead><tbody>${list.map((m) => `<tr><th scope="row">${esc(m.label)}</th><td class="n">${money(m.closing, r.currency)}</td><td class="n">${m.customers}</td><td class="n">${m.newCustomers}</td><td class="n">${hide ? 'Withheld' : m.churnedCustomers}</td><td class="n">${hide ? 'Withheld' : pct(m.churnedCustomers / (m.openingCustomers + m.newCustomers), 2)}</td></tr>`).join('')}</tbody></table></div><p class="quiet">Stripe divides customers lost by customers at the start plus new ones. Its charts use your account's time zone and its downloaded reports use UTC, so compare with the downloaded reports.</p></details>`;
+}
+
+const fileRow = (label, f) => (f ? `<tr><th scope="row">${label}</th><td>${esc(f.name)}<br><span class="quiet">${esc(f.source)}</span></td><td class="n">${f.size.toLocaleString('en-US')} bytes</td><td class="hash">${esc(f.sha256)}</td></tr>` : '');
 
 function renderReport(r, { mask = true, live = false, company = '', sample = false, cap = 25, made = null } = {}) {
   const name = namer(r, mask), asks = r.checks.filter((c) => c.ask && c.status !== 'pass').map((c) => c.ask);
@@ -1102,7 +1192,7 @@ function renderReport(r, { mask = true, live = false, company = '', sample = fal
   const k = r.concentration;
   return `${sample ? '<p class="made">Made-up company. Every customer, price and payment here was generated to show how the report works.</p>' : ''}
 <header class="top"><p>${company ? `${esc(company)}, revenue check` : 'Revenue check'} on ${dateLabel(r.asOf)}</p><h1>${esc(headline(r))}</h1></header>
-${statement(r)}${figures(r)}
+${statement(r)}${figures(r)}${live ? compare(r) : ''}
 <section><h2>What needs attention</h2>${checksList(r, name, cap)}</section>
 ${asks.length ? `<section><h2>Questions to send the seller</h2><ol class="asks">${[...new Set(asks)].map((a) => `<li>${esc(a)}</li>`).join('')}</ol></section>` : ''}
 ${churnClaim(r)}
@@ -1111,10 +1201,11 @@ ${churnClaim(r)}
 <section><h2>Largest customers</h2><p>The top customer is ${pct(k.top)} of MRR, the top five ${pct(k.five)} and the top ten ${pct(k.ten)}.</p>${evidence(k.rows.map((x) => ({ ...x, detail: `${x.detail} of MRR` })), r, name)}</section>
 ${r.renewals ? `<section><h2>Long plans coming up for renewal</h2><div class="scroll"><table><thead><tr><th>Month</th><th class="n">Subscriptions</th><th class="n">MRR up for renewal</th></tr></thead><tbody>${r.renewals.map((x) => `<tr><th scope="row">${esc(x.label)}</th><td class="n">${x.count}</td><td class="n">${money(x.mrr, r.currency)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
 ${r.reasons.length ? `<section><h2>Why subscriptions ended, last 12 months</h2><div class="scroll"><table><thead><tr><th>Reason in the file</th><th class="n">Subscriptions</th><th class="n">MRR</th></tr></thead><tbody>${r.reasons.map((x) => `<tr><td>${esc(x.reason.replace(/_/g, ' '))}</td><td class="n">${x.count}</td><td class="n">${money(x.mrr, r.currency)}</td></tr>`).join('')}</tbody></table></div></section>` : ''}
-<section><h2>How it is counted</h2>${method(r)}</section>
-<section><h2>Files used</h2><div class="scroll"><table class="files"><tbody>${fileRow('Revenue', r.files.data)}${fileRow('Payments', r.files.payments)}</tbody></table></div>
+<section><h2>Where the data came from</h2><div class="scroll"><table class="files"><tbody>${fileRow('Revenue', r.files.data)}${fileRow('Payments', r.files.payments)}</tbody></table></div>
 <p class="quiet">The long codes are SHA-256 fingerprints. Anyone with the same files can confirm they have not changed since this report. Retention Lab ${esc(r.version)}${made ? `, made ${esc(made)}` : ''}.</p></section>
-<section class="limits"><h2>What this report cannot tell you</h2><p>It checks the files it was given. It cannot tell whether someone edited a file before sending it. Watch the seller make the export on a screen share, and match payouts to bank statements. This is not an audit, a valuation or financial advice.</p></section>`;
+<section><h2>Where every row went</h2>${rowsAccount(r, name, cap)}</section>
+<section><h2>How each number was worked out</h2>${workings(r)}<h3 class="next">What was counted</h3>${method(r)}</section>
+<section class="limits"><h2>What this report cannot tell you</h2><p>It checks the files it was given. It cannot tell whether someone edited a file before sending it. Watch the seller make the export on a screen share, and match payouts to bank statements. This is not an audit, a valuation or financial advice.</p><p>${EARLY}</p></section>`;
 }
 
 function standalone(r, css, options) {
@@ -1134,10 +1225,76 @@ function monthlyCsv(r) {
 function exceptionsCsv(r, mask) {
   const name = namer(r, mask), u = Number(money(1, r.currency).replace(/[^\d.]/g, '')) || 0.01;
   return csv([['Check', 'Result', 'Customer', 'What the file shows', 'File rows', `MRR (${r.currency})`],
-    ...r.checks.flatMap((c) => [...(c.rows || []).map((x) => [c.title, STATUS[c.status][1], name(x.key, x.label), x.detail, x.lines.join(' '), +(x.mrr * u).toFixed(3)]), ...(c.lines || []).map((l) => [c.title, STATUS[c.status][1], '', l.why, String(l.line), ''])])]);
+    ...r.checks.flatMap((c) => [...(c.rows || []).map((x) => [c.title, STATUS[c.status][1], name(x.key, x.label), x.detail, x.lines.join(' '), +(x.mrr * u).toFixed(3)]), ...(c.lines || []).map((l) => [c.title, STATUS[c.status][1], '', l.why, String(l.line), ''])]),
+    ...r.accounting.filter((g) => !g.used && g.id !== 'unread').flatMap((g) => g.rows.map((x) => ['Rows left out of MRR', 'Left out', name(x.key, x.label), x.detail, x.lines.join(' '), ''])),
+    ...r.paymentsUnread.map((l) => ['Payments file', 'Left out', '', l.why, String(l.line), ''])]);
 }
 
-return {esc,namer,evidence,headline,renderReport,standalone,monthlyCsv,exceptionsCsv};})();
+return {esc,EARLY,namer,evidence,headline,renderReport,standalone,monthlyCsv,exceptionsCsv};})();
+M.diagnostics=(()=>{
+// An error report that is safe to send. It is built only from the fixed words below and from counts.
+// No text from the file is ever copied: not a heading, a status, a file name or an error message.
+const { VERSION }=M.engine;
+const { FIELDS }=M.importers;
+
+const norm = (h) => h.toLowerCase().replace(/\(utc\)/g, '').replace(/[^a-z0-9]/g, '');
+const REASONS = [
+  [/more values than/, 'more values than columns'], [/total row/, 'looks like a total row'], [/no customer/, 'no customer'], [/not a date/, 'date not understood'],
+  [/no start date|no payment date/, 'no date'], [/^price is negative|is negative/, 'negative amount'], [/interval/, 'billing interval not known'],
+  [/quantity/, 'quantity not a number'], [/is not a month/, 'month not understood'], [/not a number/, 'amount not a number'],
+];
+const PROBLEMS = [
+  [/^This is an Excel/, 'Excel file opened'], [/quotation mark/, 'quotation mark never closed'], [/no data rows/, 'file has no data rows'], [/^None of the/, 'no row could be read'],
+  [/^Choose the column/, 'a needed column was not chosen'], [/^This is a payments export/, 'payments file opened as revenue'], [/^This looks like a revenue/, 'revenue file opened as payments'],
+  [/^No paying subscription/, 'no paying subscription before the report date'], [/over 150 MB/, 'file too large'], [/^The dates could/, 'date order unclear'], [/^The amounts could/, 'decimal mark unclear'],
+  [/is not a number\. Use digits/, 'typed value not a number'], [/JSON|saved project/, 'saved project not understood'],
+];
+const first = (list, text) => list.find(([re]) => re.test(text))?.[1] || 'something else';
+const tally = (items) => { const m = new Map(); for (const x of items) m.set(x, (m.get(x) || 0) + 1); return [...m].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k}: ${n}`).join(', ') || 'none'; };
+const range = (n) => { for (const top of [0, 10, 50, 100, 500, 1000, 5000, 10000, 50000, 100000]) if (n <= top) return top === 0 ? 'none' : `up to ${top}`; return 'over 100000'; };
+const STATUSES = new Set(['active', 'past_due', 'trialing', 'canceled', 'unpaid', 'paused', 'incomplete', 'incomplete_expired']);
+const INTERVALS = { 1: 'monthly', 3: 'quarterly', 6: 'half-yearly', 12: 'yearly', 24: 'two-yearly' };
+const LAYOUTS = new Set(['Stripe subscriptions export', 'Stripe payments export', 'Monthly MRR table, one column per month', 'Monthly MRR table, one row per customer and month']);
+
+function browserName(ua) {
+  const m = [['Edge', /Edg\/(\d+)/], ['Firefox', /Firefox\/(\d+)/], ['Chrome', /Chrome\/(\d+)/], ['Safari', /Version\/(\d+).*Safari/]].find(([, re]) => re.test(ua));
+  const os = [['Windows', /Windows/], ['iPhone or iPad', /iPhone|iPad/], ['Android', /Android/], ['Mac', /Mac OS/], ['Linux', /Linux/]].find(([, re]) => re.test(ua));
+  return `${m ? `${m[0]} ${ua.match(m[1])[1]}` : 'other'} on ${os ? os[0] : 'other'}`;
+}
+function describeTable(label, t, info, map) {
+  const known = new Set(Object.values(FIELDS).flatMap((f) => f.flatMap(([, , a]) => a))), strange = t.headers.filter((h) => !known.has(norm(h))).length;
+  const out = [`${label}`, `  Layout: ${LAYOUTS.has(info?.source) ? info.source : 'not recognised'}`, `  Separator: ${{ ',': 'comma', ';': 'semicolon', '\t': 'tab', '|': 'bar' }[t.delimiter]}`, `  Columns: ${t.headers.length}, of which ${strange} have names this tool does not use`, `  Rows: ${range(t.rows.length)}`];
+  if (map) {
+    out.push(`  Columns matched: ${FIELDS[map.kind].filter(([f]) => map.cols[f] >= 0).map(([, l]) => l).join(', ') || 'none'}`, `  Decimal mark: ${map.decimal === ',' ? 'comma' : 'point'}${map.decimalUnclear ? ', unclear' : ''}. Date order: ${map.dateOrder === 'mdy' ? 'month first' : 'day first'}${map.dateUnclear ? ', unclear' : ''}. Amounts in cents: ${map.cents ? 'yes' : 'no'}`);
+  }
+  return out;
+}
+
+function errorReport({ step = '', error = null, table = null, info = null, map = null, data = null, payments = null, result = null, ua = '' }) {
+  const L = ['Retention Lab error report', 'This report holds counts and fixed words only. It has no names, emails, IDs, amounts or file names.', '', `Version: ${VERSION}`, `Browser: ${browserName(ua)}`, `Step: ${['opening a file', 'matching columns', 'reading the report'].includes(step) ? step : 'start page'}`];
+  if (error) L.push(`Problem: ${first(PROBLEMS, String(error.message || error))}`, `Kind: ${['TypeError', 'RangeError', 'ReferenceError', 'SyntaxError'].includes(error.name) ? error.name : 'message shown to the user'}`, `Place in the code: ${[...String(error.stack || '').matchAll(/:(\d{1,6}):(\d{1,6})\)?$/gm)].slice(0, 4).map((m) => `${m[1]}:${m[2]}`).join(' ') || 'not known'}`);
+  if (table) L.push('', ...describeTable('Last file opened', table, info, map));
+  for (const [label, d] of [['Revenue rows', data], ['Payment rows', payments]]) if (d) {
+    L.push('', label, `  Unreadable, by reason: ${tally(d.rejected.flatMap((r) => r.why.split('; ').map((w) => first(REASONS, w))))}`);
+    if (d.kind === 'subscriptions') L.push(`  Status: ${tally(d.items.map((s) => (STATUSES.has(s.status) ? s.status : 'other')))}`, `  Billing: ${tally(d.items.map((s) => INTERVALS[s.months] || (s.months < 1 ? 'shorter than a month' : 'other')))}`, `  Quantity above 1: ${d.items.filter((s) => s.qty > 1).length}. With a coupon: ${d.items.filter((s) => s.coupon).length}. With tax inside the price: ${d.items.filter((s) => s.inclTax > 0).length}`);
+    L.push(`  Different currencies: ${new Set(d.items.map((s) => s.currency)).size}`);
+  }
+  if (result) {
+    L.push('', 'Report', `  Paying customers: ${range(result.now.customers)}. Months covered: ${result.months.length}`, `  Rows: ${result.accounting.map((g) => `${g.id} ${g.count}`).join(', ')}`, `  Checks: ${result.checks.map((c) => `${c.id} ${c.status}`).join(', ')}`, `  Withheld: ${Object.keys(result.withheld).join(', ') || 'nothing'}`);
+    const c = result.claims, gap = (x) => {
+      if (!x.claim) return 'not known';
+      const d = (x.rebuilt / x.claim - 1) * 100;
+      return Math.abs(d) > 25 ? 'more than 25% apart' : `${d.toFixed(1)}%`; // a wild guess typed in must not reveal the true size
+    };
+    if (c.mrr) L.push(`  Our MRR compared with the figure typed in: ${gap(c.mrr)}`);
+    if (c.customers) L.push(`  Our customers compared with the figure typed in: ${gap(c.customers)}`);
+    if (c.churn && c.churn.rebuilt !== null) L.push(`  Our monthly churn compared with the figure typed in: ${((c.churn.rebuilt - c.churn.claim) * 100).toFixed(2)} points`);
+    if (c.nrr && c.nrr.rebuilt !== null) L.push(`  Our net revenue retention compared with the figure typed in: ${((c.nrr.rebuilt - c.nrr.claim) * 100).toFixed(1)} points`);
+  }
+  return `${L.join('\n')}\n`;
+}
+
+return {errorReport};})();
 M.sample=(()=>{
 // A made-up company with problems planted on purpose. Same output every time.
 // Every address uses example.com, which is reserved and belongs to nobody.
@@ -1211,17 +1368,21 @@ M.app=(()=>{
 const { openTable, recognise, suggestMapping, withFormats, readTable, missingFields, FIELDS }=M.importers;
 const { analyse, fingerprintOf, money, VERSION }=M.engine;
 const { parseDate, isoDay, sha256, dateLabel }=M.parse;
-const { renderReport, standalone, monthlyCsv, exceptionsCsv, evidence, namer, esc }=M.report;
+const { renderReport, standalone, monthlyCsv, exceptionsCsv, evidence, namer, esc, EARLY }=M.report;
+const { errorReport }=M.diagnostics;
 const { makeSample, SAMPLE_CLAIMS }=M.sample;
 
 const $ = (id) => document.getElementById(id), show = (id) => { for (const x of ['start', 'mapping', 'work']) $(x).hidden = x !== id; };
 const blank = () => ({ data: null, payments: null, claims: {}, settings: {}, company: '', sample: false, mask: true, maps: {}, expected: null });
 let S = blank(), R = null, role = 'data', previous = 'start';
-const fail = (e) => { $('error').textContent = e ? e.message || String(e) : ''; if (e) $('error').scrollIntoView({ block: 'center' }); };
+let lastError = null, seen = {}; // what the error report may count, never quote
+const fail = (e, { plain = false } = {}) => { $('error').textContent = e ? e.message || String(e) : ''; lastError = e && !plain ? e : null;
+  if (lastError) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link'; b.textContent = 'Make an error report'; b.onclick = showErrorReport; $('error').append(' ', b); }
+  if (e) $('error').scrollIntoView({ block: 'center' }); };
 const bytesOf = (text) => new TextEncoder().encode(text);
 
 // ---------- opening files
-function pick(which) { role = which; $('file').value = ''; $('file').click(); }
+function pick(which) { role = which; seen = {}; $('file').value = ''; $('file').click(); }
 async function take(file) {
   if (!file) return;
   fail(null);
@@ -1232,7 +1393,7 @@ async function take(file) {
   } catch (e) { fail(e); }
 }
 function route(table) {
-  const info = recognise(table), saved = S.expected?.maps?.[role];
+  const info = recognise(table); seen = { table, info }; const saved = S.expected?.maps?.[role];
   if (role === 'data' && info.kind === 'payments') throw new Error('This is a payments export. Open the subscriptions export first (in Stripe: Billing, Subscriptions, Export, with every status selected). You can add payments afterwards.');
   if (role === 'payments' && info.kind !== 'payments' && info.kind !== 'unknown') throw new Error('This looks like a revenue file, not a list of payments. In Stripe, export it from Payments.');
   const kind = role === 'payments' ? 'payments' : info.kind === 'unknown' ? 'subscriptions' : info.kind;
@@ -1242,10 +1403,11 @@ function route(table) {
   mapping(table, map, info);
 }
 function finish(table, map) {
+  seen.map = map;
   const read = readTable(table, map);
   if (role === 'data') { const keep = S.expected ? S : { ...blank(), maps: {} }; S = { ...keep, data: read, sample: false }; if (!S.expected) { S.payments = null; S.claims = {}; } } else S.payments = read;
   S.maps[role] = map;
-  if (S.expected && S.expected.files?.payments && role === 'data') { role = 'payments'; run(); fail(new Error(`Now open the payments file "${S.expected.files.payments.name}" to finish checking this project.`)); return; }
+  if (S.expected && S.expected.files?.payments && role === 'data') { role = 'payments'; run(); fail(new Error(`Now open the payments file "${S.expected.files.payments.name}" to finish checking this project.`), { plain: true }); return; }
   run();
   if (S.expected) verify();
 }
@@ -1264,9 +1426,10 @@ function mapping(table, map, info) {
   <div class="grid"><label><span>Decimal mark</span><select id="m-dec"><option value="">Work it out from the file</option><option value=".">1,234.50 (point)</option><option value=",">1.234,50 (comma)</option></select></label>
   <label><span>Order of dates like 03/04/2026</span><select id="m-date"><option value="">Work it out from the file</option><option value="dmy">Day first: 3 April</option><option value="mdy">Month first: 4 March</option></select></label></div>
   <label class="tick"><input type="checkbox" id="m-cents"> Amounts are in cents (1999 means 19.99)</label>
-  <div class="actions"><button class="btn" id="m-go" type="button">Use these columns</button><button class="btn plain" id="m-back" type="button">Go back</button></div>`;
+  <div class="actions"><button class="btn" id="m-go" type="button">Use these columns</button><button class="btn plain" id="m-back" type="button">Go back</button></div><p><button class="link" id="m-report" type="button">Make an error report</button></p>`;
   show('mapping'); scrollTo(0, 0);
   $('m-kind')?.addEventListener('change', (e) => { const k = e.target.value; mapping(table, suggestMapping(table, k, k === 'monthly' ? info : {}), { ...info, kind: k === info.kind ? info.kind : 'unknown' }); });
+  $('m-report').onclick = showErrorReport;
   $('m-back').onclick = () => { fail(null); show(previous); };
   $('m-go').onclick = () => {
     fail(null);
@@ -1315,7 +1478,7 @@ function drawPanel() {
     <button class="btn" data-do="html" type="button">Save report</button><button class="btn plain" data-do="print" type="button">Print or save as PDF</button>
     <button class="btn plain" data-do="months" type="button">Monthly numbers (CSV)</button><button class="btn plain" data-do="issues" type="button">Exceptions (CSV)</button>
     <button class="btn plain" data-do="project" type="button">Save project</button></fieldset>
-  <button class="link" data-do="data" type="button">Open a different export</button>`;
+  <p><button class="link" data-do="data" type="button">Open a different export</button></p><p><button class="link" data-do="error" type="button">Make an error report</button></p>`;
 }
 
 const number = (raw) => { const t = raw.trim().replace(/[\s,%$€£₹]/g, ''); if (t === '') return ''; const n = Number(t); if (!Number.isFinite(n) || n < 0) throw new Error(`"${raw}" is not a number. Use digits and a decimal point, such as 14200.50.`); return n; };
@@ -1344,6 +1507,7 @@ $('panel').addEventListener('click', (e) => {
   const what = e.target.closest('[data-do]')?.dataset.do; if (!what) return;
   const day = isoDay(R.asOf), today = dateLabel(Date.now());
   if (what === 'payments' || what === 'data') { if (what === 'data') S.expected = null; pick(what); }
+  if (what === 'error') showErrorReport();
   if (what === 'html') save(`revenue-check-${day}.html`, standalone(R, css(), { ...options(), cap: 200, made: today }), 'text/html');
   if (what === 'print') print();
   if (what === 'months') save(`monthly-mrr-${day}.csv`, monthlyCsv(R), 'text/csv');
@@ -1356,7 +1520,7 @@ function openProject(p) {
   S = { ...blank(), claims: { ...p.claims }, settings: { ...p.settings }, company: String(p.company || ''), mask: p.mask !== false, expected: p };
   if (p.sample) return openSample(p);
   role = 'data'; show('start');
-  fail(new Error(`Project opened. Now open "${p.files.data.name}" so it can be recalculated. Saved projects never contain customer data.`));
+  fail(new Error(`Project opened. Now open "${p.files.data.name}" so it can be recalculated. Saved projects never contain customer data.`), { plain: true });
 }
 function verify() {
   const p = S.expected, same = (a, b) => (!a && !b) || a?.sha256 === b?.sha256, problems = [];
@@ -1374,6 +1538,13 @@ function openSample(expected = null) {
 }
 
 // ---------- small things
+function showErrorReport() {
+  const step = !$('work').hidden ? 'reading the report' : !$('mapping').hidden ? 'matching columns' : seen.table || lastError ? 'opening a file' : '';
+  const text = errorReport({ step, error: lastError, ...seen, data: S.data, payments: S.payments, result: R, ua: navigator.userAgent });
+  dialog('Error report', `<p>This is everything in the report. Read it before you send it. It holds counts and fixed words only: no names, emails, IDs, amounts or file names.</p><pre class="diag" tabindex="0">${esc(text)}</pre><button class="btn" id="save-report" type="button">Save as a text file</button> `);
+  $('save-report').onclick = () => save('error-report.txt', text, 'text/plain');
+}
+addEventListener('error', (e) => { if (e.error) fail(e.error); });
 function dialog(title, body) { $('dialog').innerHTML = `<h2 id="dialog-title">${esc(title)}</h2>${body}<button class="btn" type="button">Close</button>`; $('dialog').querySelector('.btn:last-child').onclick = () => $('dialog').close(); $('dialog').showModal(); }
 $('report').addEventListener('click', (e) => {
   const ev = e.target.closest('[data-ev]')?.dataset.ev; if (!ev) return;
@@ -1391,6 +1562,7 @@ document.addEventListener('focusin', (e) => { const b = e.target.closest?.('.bar
 $('file').addEventListener('change', (e) => take(e.target.files[0]));
 $('open').onclick = () => pick('data'); $('example').onclick = () => openSample();
 $('home').onclick = (e) => { e.preventDefault(); fail(null); R = null; S = blank(); show('start'); };
+$('early').textContent = EARLY;
 const drop = $('drop');
 for (const n of ['dragover', 'drop']) document.addEventListener(n, (e) => e.preventDefault());
 drop.addEventListener('dragover', () => drop.classList.add('over')); drop.addEventListener('dragleave', () => drop.classList.remove('over'));

@@ -74,6 +74,7 @@ export function recognise(table) {
 }
 
 export function suggestMapping(table, kind, info = {}) {
+  const source = info.kind === kind ? info.source : 'Your own table, columns matched by hand';
   const h = table.headers.map(norm), cols = {};
   for (const [field, , aliases] of FIELDS[kind]) {
     const hit = aliases.map((a) => h.indexOf(a)).find((i) => i >= 0);
@@ -86,7 +87,7 @@ export function suggestMapping(table, kind, info = {}) {
     cols.created = h.indexOf('created');
   }
   if (info.wideMonths) { cols.month = -1; cols.mrr = -1; }
-  const map = { kind, cols, wideMonths: info.wideMonths || null, cents: false, fixedInterval: 'month' };
+  const map = { kind, source, cols, wideMonths: info.wideMonths || null, cents: false, fixedInterval: 'month' };
   return withFormats(table, map);
 }
 
@@ -140,6 +141,8 @@ export function readTable(table, map, { defaultCurrency = 'USD' } = {}) {
   const rejected = [], items = [];
   const cur = (r) => (cell(r, 'currency') || defaultCurrency).toUpperCase().slice(0, 3);
   const reject = (r, why) => rejected.push({ line: r.line, why });
+  // A row with more values than columns has usually been split in the wrong place, for example by an unquoted 1,000.
+  const rows = table.rows.filter((r) => { if (r.extra) reject(r, 'has more values than there are columns'); return !r.extra; });
   const date = (r, f, label, bad) => {
     const raw = cell(r, f); if (!raw) return null;
     const t = parseDate(raw, map.dateOrder); if (t === null) bad.push(`${label} "${raw}" is not a date`);
@@ -147,7 +150,7 @@ export function readTable(table, map, { defaultCurrency = 'USD' } = {}) {
   };
 
   if (map.kind === 'monthly') {
-    for (const r of table.rows) {
+    for (const r of rows) {
       const customer = cell(r, 'customer'), currency = cur(r);
       if (!customer || /^(grand )?(sub)?total\b/i.test(customer)) { reject(r, customer ? 'looks like a total row' : 'no customer'); continue; }
       const pairs = map.wideMonths ? map.wideMonths.map(([m, i]) => [m, r.cells[i]]) : [[parseMonth(cell(r, 'month'), map.dateOrder), cell(r, 'mrr')]];
@@ -161,7 +164,7 @@ export function readTable(table, map, { defaultCurrency = 'USD' } = {}) {
       }
     }
   } else if (map.kind === 'payments') {
-    for (const r of table.rows) {
+    for (const r of rows) {
       const bad = [], currency = cur(r), t = date(r, 'date', 'date', bad);
       const v = parseNumber(cell(r, 'amount'), map.decimal), ref = parseNumber(cell(r, 'refunded'), map.decimal) || 0;
       if (t === null && !bad.length) bad.push('no payment date');
@@ -175,7 +178,7 @@ export function readTable(table, map, { defaultCurrency = 'USD' } = {}) {
       });
     }
   } else {
-    for (const r of table.rows) {
+    for (const r of rows) {
       const bad = [], currency = cur(r), v = parseNumber(cell(r, 'amount'), map.decimal);
       const intervalText = (map.cols.interval ?? -1) >= 0 ? cell(r, 'interval') : map.fixedInterval;
       const months = intervalMonths(intervalText), email = cell(r, 'email').toLowerCase();
@@ -202,5 +205,5 @@ export function readTable(table, map, { defaultCurrency = 'USD' } = {}) {
     }
   }
   if (!items.length) throw new Error(`None of the ${table.rows.length} rows could be read. The first problem: ${rejected[0] ? `row ${rejected[0].line}, ${rejected[0].why}` : 'no rows'}.`);
-  return { kind: map.kind, items, rejected, rowCount: table.rows.length, file: table.file, map };
+  return { kind: map.kind, items, rejected, rowCount: table.rows.length, file: { ...table.file, source: map.source }, map };
 }

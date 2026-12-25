@@ -1,17 +1,21 @@
 import { openTable, recognise, suggestMapping, withFormats, readTable, missingFields, FIELDS } from './importers.js';
 import { analyse, fingerprintOf, money, VERSION } from './engine.js';
 import { parseDate, isoDay, sha256, dateLabel } from './parse.js';
-import { renderReport, standalone, monthlyCsv, exceptionsCsv, evidence, namer, esc } from './report.js';
+import { renderReport, standalone, monthlyCsv, exceptionsCsv, evidence, namer, esc, EARLY } from './report.js';
+import { errorReport } from './diagnostics.js';
 import { makeSample, SAMPLE_CLAIMS } from './sample.js';
 
 const $ = (id) => document.getElementById(id), show = (id) => { for (const x of ['start', 'mapping', 'work']) $(x).hidden = x !== id; };
 const blank = () => ({ data: null, payments: null, claims: {}, settings: {}, company: '', sample: false, mask: true, maps: {}, expected: null });
 let S = blank(), R = null, role = 'data', previous = 'start';
-const fail = (e) => { $('error').textContent = e ? e.message || String(e) : ''; if (e) $('error').scrollIntoView({ block: 'center' }); };
+let lastError = null, seen = {}; // what the error report may count, never quote
+const fail = (e, { plain = false } = {}) => { $('error').textContent = e ? e.message || String(e) : ''; lastError = e && !plain ? e : null;
+  if (lastError) { const b = document.createElement('button'); b.type = 'button'; b.className = 'link'; b.textContent = 'Make an error report'; b.onclick = showErrorReport; $('error').append(' ', b); }
+  if (e) $('error').scrollIntoView({ block: 'center' }); };
 const bytesOf = (text) => new TextEncoder().encode(text);
 
 // ---------- opening files
-function pick(which) { role = which; $('file').value = ''; $('file').click(); }
+function pick(which) { role = which; seen = {}; $('file').value = ''; $('file').click(); }
 async function take(file) {
   if (!file) return;
   fail(null);
@@ -22,7 +26,7 @@ async function take(file) {
   } catch (e) { fail(e); }
 }
 function route(table) {
-  const info = recognise(table), saved = S.expected?.maps?.[role];
+  const info = recognise(table); seen = { table, info }; const saved = S.expected?.maps?.[role];
   if (role === 'data' && info.kind === 'payments') throw new Error('This is a payments export. Open the subscriptions export first (in Stripe: Billing, Subscriptions, Export, with every status selected). You can add payments afterwards.');
   if (role === 'payments' && info.kind !== 'payments' && info.kind !== 'unknown') throw new Error('This looks like a revenue file, not a list of payments. In Stripe, export it from Payments.');
   const kind = role === 'payments' ? 'payments' : info.kind === 'unknown' ? 'subscriptions' : info.kind;
@@ -32,10 +36,11 @@ function route(table) {
   mapping(table, map, info);
 }
 function finish(table, map) {
+  seen.map = map;
   const read = readTable(table, map);
   if (role === 'data') { const keep = S.expected ? S : { ...blank(), maps: {} }; S = { ...keep, data: read, sample: false }; if (!S.expected) { S.payments = null; S.claims = {}; } } else S.payments = read;
   S.maps[role] = map;
-  if (S.expected && S.expected.files?.payments && role === 'data') { role = 'payments'; run(); fail(new Error(`Now open the payments file "${S.expected.files.payments.name}" to finish checking this project.`)); return; }
+  if (S.expected && S.expected.files?.payments && role === 'data') { role = 'payments'; run(); fail(new Error(`Now open the payments file "${S.expected.files.payments.name}" to finish checking this project.`), { plain: true }); return; }
   run();
   if (S.expected) verify();
 }
@@ -54,9 +59,10 @@ function mapping(table, map, info) {
   <div class="grid"><label><span>Decimal mark</span><select id="m-dec"><option value="">Work it out from the file</option><option value=".">1,234.50 (point)</option><option value=",">1.234,50 (comma)</option></select></label>
   <label><span>Order of dates like 03/04/2026</span><select id="m-date"><option value="">Work it out from the file</option><option value="dmy">Day first: 3 April</option><option value="mdy">Month first: 4 March</option></select></label></div>
   <label class="tick"><input type="checkbox" id="m-cents"> Amounts are in cents (1999 means 19.99)</label>
-  <div class="actions"><button class="btn" id="m-go" type="button">Use these columns</button><button class="btn plain" id="m-back" type="button">Go back</button></div>`;
+  <div class="actions"><button class="btn" id="m-go" type="button">Use these columns</button><button class="btn plain" id="m-back" type="button">Go back</button></div><p><button class="link" id="m-report" type="button">Make an error report</button></p>`;
   show('mapping'); scrollTo(0, 0);
   $('m-kind')?.addEventListener('change', (e) => { const k = e.target.value; mapping(table, suggestMapping(table, k, k === 'monthly' ? info : {}), { ...info, kind: k === info.kind ? info.kind : 'unknown' }); });
+  $('m-report').onclick = showErrorReport;
   $('m-back').onclick = () => { fail(null); show(previous); };
   $('m-go').onclick = () => {
     fail(null);
@@ -105,7 +111,7 @@ function drawPanel() {
     <button class="btn" data-do="html" type="button">Save report</button><button class="btn plain" data-do="print" type="button">Print or save as PDF</button>
     <button class="btn plain" data-do="months" type="button">Monthly numbers (CSV)</button><button class="btn plain" data-do="issues" type="button">Exceptions (CSV)</button>
     <button class="btn plain" data-do="project" type="button">Save project</button></fieldset>
-  <button class="link" data-do="data" type="button">Open a different export</button>`;
+  <p><button class="link" data-do="data" type="button">Open a different export</button></p><p><button class="link" data-do="error" type="button">Make an error report</button></p>`;
 }
 
 const number = (raw) => { const t = raw.trim().replace(/[\s,%$€£₹]/g, ''); if (t === '') return ''; const n = Number(t); if (!Number.isFinite(n) || n < 0) throw new Error(`"${raw}" is not a number. Use digits and a decimal point, such as 14200.50.`); return n; };
@@ -134,6 +140,7 @@ $('panel').addEventListener('click', (e) => {
   const what = e.target.closest('[data-do]')?.dataset.do; if (!what) return;
   const day = isoDay(R.asOf), today = dateLabel(Date.now());
   if (what === 'payments' || what === 'data') { if (what === 'data') S.expected = null; pick(what); }
+  if (what === 'error') showErrorReport();
   if (what === 'html') save(`revenue-check-${day}.html`, standalone(R, css(), { ...options(), cap: 200, made: today }), 'text/html');
   if (what === 'print') print();
   if (what === 'months') save(`monthly-mrr-${day}.csv`, monthlyCsv(R), 'text/csv');
@@ -146,7 +153,7 @@ function openProject(p) {
   S = { ...blank(), claims: { ...p.claims }, settings: { ...p.settings }, company: String(p.company || ''), mask: p.mask !== false, expected: p };
   if (p.sample) return openSample(p);
   role = 'data'; show('start');
-  fail(new Error(`Project opened. Now open "${p.files.data.name}" so it can be recalculated. Saved projects never contain customer data.`));
+  fail(new Error(`Project opened. Now open "${p.files.data.name}" so it can be recalculated. Saved projects never contain customer data.`), { plain: true });
 }
 function verify() {
   const p = S.expected, same = (a, b) => (!a && !b) || a?.sha256 === b?.sha256, problems = [];
@@ -164,6 +171,13 @@ function openSample(expected = null) {
 }
 
 // ---------- small things
+function showErrorReport() {
+  const step = !$('work').hidden ? 'reading the report' : !$('mapping').hidden ? 'matching columns' : seen.table || lastError ? 'opening a file' : '';
+  const text = errorReport({ step, error: lastError, ...seen, data: S.data, payments: S.payments, result: R, ua: navigator.userAgent });
+  dialog('Error report', `<p>This is everything in the report. Read it before you send it. It holds counts and fixed words only: no names, emails, IDs, amounts or file names.</p><pre class="diag" tabindex="0">${esc(text)}</pre><button class="btn" id="save-report" type="button">Save as a text file</button> `);
+  $('save-report').onclick = () => save('error-report.txt', text, 'text/plain');
+}
+addEventListener('error', (e) => { if (e.error) fail(e.error); });
 function dialog(title, body) { $('dialog').innerHTML = `<h2 id="dialog-title">${esc(title)}</h2>${body}<button class="btn" type="button">Close</button>`; $('dialog').querySelector('.btn:last-child').onclick = () => $('dialog').close(); $('dialog').showModal(); }
 $('report').addEventListener('click', (e) => {
   const ev = e.target.closest('[data-ev]')?.dataset.ev; if (!ev) return;
@@ -181,6 +195,7 @@ document.addEventListener('focusin', (e) => { const b = e.target.closest?.('.bar
 $('file').addEventListener('change', (e) => take(e.target.files[0]));
 $('open').onclick = () => pick('data'); $('example').onclick = () => openSample();
 $('home').onclick = (e) => { e.preventDefault(); fail(null); R = null; S = blank(); show('start'); };
+$('early').textContent = EARLY;
 const drop = $('drop');
 for (const n of ['dragover', 'drop']) document.addEventListener(n, (e) => e.preventDefault());
 drop.addEventListener('dragover', () => drop.classList.add('over')); drop.addEventListener('dragleave', () => drop.classList.remove('over'));

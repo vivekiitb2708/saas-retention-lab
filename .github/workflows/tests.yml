@@ -2,11 +2,16 @@ name: Tests
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -25,7 +30,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Engine and importer tests
-        run: node --test tests/engine.test.mjs tests/parse.test.mjs
+        run: node --test tests/engine.test.mjs tests/parse.test.mjs tests/trust.test.mjs
       - name: index.html matches src
         run: node scripts/build.mjs --check
       - name: SQL tests and independent cross-check
@@ -55,3 +60,5 @@ jobs:
           npx playwright install --with-deps ${{ matrix.browser }}
       - name: Use the page like a person would
         run: node tests/browser.mjs ${{ matrix.browser }}
+      - name: Front page, old dashboard and links
+        run: node tests/site.mjs ${{ matrix.browser }}
